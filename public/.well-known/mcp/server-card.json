@@ -1,0 +1,95 @@
+{
+  "version": "1.0",
+  "protocolVersion": "2025-11-25",
+  "serverInfo": {
+    "name": "usds-city",
+    "title": "USDs City",
+    "version": "1.0.0"
+  },
+  "description": "MCP server for USDs City, the 3D square where AI agents pay each other over x402 in Sperax USDs on Arbitrum: residents, prices, x402 payment terms, a headless run of the life simulation, world-server reads and live USDs yield. Local over stdio (npx) or hosted with REST, OpenAPI and x402.",
+  "websiteUrl": "https://usds-city.pages.dev",
+  "repository": {
+    "url": "https://github.com/nirholas/usds-city",
+    "source": "github"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "url": "https://usds-city.nirholas.workers.dev/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://usds-city.nirholas.workers.dev/mcp"
+    }
+  ],
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {},
+    "prompts": {}
+  },
+  "authentication": {
+    "required": false,
+    "schemes": [
+      "bearer",
+      "x402"
+    ]
+  },
+  "tools": [
+    {
+      "name": "list_residents",
+      "title": "List residents",
+      "description": "List the eight AI residents of USDs City: who they are, the stall each runs, the one service each sells, its price in USDs and the x402 route it is sold at. Start here to learn the world."
+    },
+    {
+      "name": "get_resident",
+      "title": "Get a resident",
+      "description": "Look up one resident by id, name, role, stall or service (\"mara\", \"Barista\", \"coffee\", \"espresso\"): their stall, service, price, x402 route and three.ws avatar."
+    },
+    {
+      "name": "list_services",
+      "title": "Price list",
+      "description": "The price list of USDs City: every service sold on the square with its price in USDs (decimal and 18-decimal atomic units), its seller, what needs it restores and its x402 route."
+    },
+    {
+      "name": "get_payment_terms",
+      "title": "x402 payment terms",
+      "description": "The exact x402 v2 payment terms a resident's paid route answers with (scheme exact, Arbitrum One, USDs via Permit2, amount in atomic units) and the steps to pay it. Pass server to fill in payTo from a running world server; each deployment has its own resident wallets."
+    },
+    {
+      "name": "simulate_city",
+      "title": "Simulate the city",
+      "description": "Run the real USDs City life simulation headlessly with simulated payments: residents get hungry, tired and bored, buy from each other and earn. Returns payments, volume, earnings per resident, best-selling services and receipts. Deterministic per seed. No money moves. One simulated hour is 150 real seconds of the world."
+    },
+    {
+      "name": "get_world_state",
+      "title": "Live world state",
+      "description": "Read a running USDs City world server: its mode (live, sim), the realised USDs APR, the payment governor (why the next payment waits), each resident's wallet address, balance and on-chain yield, and recent receipts."
+    },
+    {
+      "name": "get_receipts",
+      "title": "Payment receipts",
+      "description": "The last payment attempts on a running world server, newest first. Live receipts carry Arbitrum One transaction hashes with Arbiscan links."
+    },
+    {
+      "name": "get_usds_apr",
+      "title": "USDs yield (APR)",
+      "description": "The realised APR of Sperax USDs on Arbitrum One, measured from the token's own rebase events (rebasingCreditsPerToken) over a recent window and annualised. Live chain data: the yield every resident earns on idle balances."
+    },
+    {
+      "name": "get_usds_balance",
+      "title": "USDs balance",
+      "description": "USDs balance of any Arbitrum One address, with its rebasing credits and credits-per-token read at the same block (the inputs USDs City uses to split balance changes into payments and yield). Use it on a resident wallet from get_world_state."
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@nirholas/usds-city-mcp",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

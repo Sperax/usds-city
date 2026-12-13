@@ -1,0 +1,11 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://usds-city.nirholas.workers.dev/",
+      "service-desc": [{ "href": "https://usds-city.nirholas.workers.dev/openapi.json", "type": "application/vnd.oai.openapi+json" }],
+      "service-doc": [{ "href": "https://usds-city.pages.dev/about/#agents", "type": "text/html" }, { "href": "https://github.com/nirholas/usds-city/blob/main/mcp/README.md", "type": "text/html" }],
+      "service-meta": [{ "href": "https://usds-city.nirholas.workers.dev/.well-known/mcp/server-card.json", "type": "application/json" }, { "href": "https://usds-city.nirholas.workers.dev/.well-known/x402", "type": "application/json" }],
+      "status": [{ "href": "https://usds-city.nirholas.workers.dev/health", "type": "application/json" }]
+    }
+  ]
+}

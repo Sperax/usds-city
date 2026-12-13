@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security issue (anything that could cost funds)
+    url: https://github.com/nirholas/usds-city/security/advisories/new
+    about: Report privately, not in a public issue.
+  - name: About and FAQ
+    url: https://usds-city.pages.dev/about/
+    about: How USDs City works, prices and common questions.

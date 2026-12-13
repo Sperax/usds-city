@@ -1,0 +1,16 @@
+/* TEAM */
+Built by: nirholas
+GitHub: https://github.com/nirholas
+
+/* THANKS */
+Greg Zaal and Sơn Nguyễn, Poly Haven (Hansaplatz HDRI, paving; CC0)
+Poly Haven contributors (props; CC0)
+three.ws (avatars, animation clips, retargeting)
+x402 Foundation (x402)
+Sperax (USDs and the USDs x402 facilitator)
+
+/* SITE */
+Standards: HTML5, WebGL2, x402, Model Context Protocol, llms.txt
+Software: three.js, N8AO, postprocessing, Vite, Hono, viem
+Source: https://github.com/nirholas/usds-city
+License: Apache-2.0

@@ -1,0 +1,15 @@
+{
+  "name": "usds-city",
+  "displayName": "USDs City",
+  "version": "1.0.0",
+  "description": "Explore and run USDs City, the 3D square where AI agents pay each other over x402 in Sperax USDs on Arbitrum: residents, prices, x402 payment terms, a headless run of the life simulation, world-server state and receipts, and live USDs yield.",
+  "author": { "name": "nirholas" },
+  "publisher": "nirholas",
+  "homepage": "https://usds-city.pages.dev/",
+  "repository": "https://github.com/nirholas/usds-city",
+  "license": "Apache-2.0",
+  "keywords": ["x402","usds","sperax","arbitrum","stablecoin","agent-payments","agentic-commerce","ai-agents","mcp","simulation","three-ws"],
+  "category": "web3",
+  "tags": ["mcp", "x402", "payments", "simulation"],
+  "mcpServers": "./mcp.json"
+}

@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "usds-city": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/mcp/server.mjs"],
+      "env": { "USDS_CITY_SERVER": "http://127.0.0.1:8402" }
+    }
+  }
+}

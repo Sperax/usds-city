@@ -3,6 +3,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/
+  Link: </llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt", </.well-known/api-catalog>; rel="api-catalog", </about/>; rel="help"
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
@@ -19,3 +22,15 @@
 /*.md
   Content-Type: text/markdown; charset=utf-8
   Access-Control-Allow-Origin: *
+
+/.well-known/*
+  Access-Control-Allow-Origin: *
+
+/.well-known/api-catalog
+  Content-Type: application/linkset+json; charset=utf-8
+
+/.well-known/mcp/*
+  Content-Type: application/json; charset=utf-8
+
+/site.webmanifest
+  Content-Type: application/manifest+json

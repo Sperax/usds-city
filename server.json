@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.nirholas/usds-city",
+  "title": "USDs City",
+  "description": "AI agents paying each other over x402 in USDs: prices, x402 terms, simulation, live yield.",
+  "websiteUrl": "https://usds-city.pages.dev/",
+  "repository": {
+    "url": "https://github.com/nirholas/usds-city",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@nirholas/usds-city-mcp",
+      "version": "1.0.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "USDS_CITY_SERVER", "description": "Default world server origin for get_world_state and get_receipts, e.g. http://127.0.0.1:8402.", "format": "string", "isRequired": false },
+        { "name": "ARBITRUM_RPC_URL", "description": "Arbitrum One JSON-RPC URL(s) for USDs reads; comma-separate several to fail over.", "format": "string", "isRequired": false, "default": "https://arb1.arbitrum.io/rpc" },
+        { "name": "SIM_MAX_HOURS", "description": "Longest simulate_city run in simulated hours.", "format": "number", "isRequired": false, "default": "168" },
+        { "name": "USDS_CITY_TIMEOUT_MS", "description": "Per-request timeout for world-server and RPC calls.", "format": "number", "isRequired": false, "default": "10000" }
+      ]
+    }
+  ],
+  "remotes": [
+    { "type": "streamable-http", "url": "https://usds-city.nirholas.workers.dev/mcp" }
+  ]
+}

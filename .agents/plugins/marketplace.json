@@ -1,0 +1,12 @@
+{
+  "name": "usds-city",
+  "interface": { "displayName": "USDs City" },
+  "plugins": [
+    {
+      "name": "usds-city",
+      "source": { "source": "local", "path": "./plugins/usds-city" },
+      "policy": { "installation": "AVAILABLE" },
+      "category": "Web3"
+    }
+  ]
+}

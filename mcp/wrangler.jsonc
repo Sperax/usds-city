@@ -1,0 +1,27 @@
+{
+	// Cloudflare Worker: hosted MCP + REST API for USDs City.
+	// Deploy from this folder: npx wrangler deploy. Docs: https://github.com/nirholas/agent-api-kit
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "usds-city",
+	"main": "worker.mjs",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"observability": { "enabled": true },
+	"vars": {
+		// x402 receiving addresses (USDC) for priced tools. Public: only addresses live here, never keys.
+		"PAYTO_BASE": "0x4022D44356c103C67FD5c3C7E2a04A2aA14B5bb1",
+		"PAYTO_SOLANA": "usdvcwRAarxvdxdvxRu7sCFuZs3HQwc9zrpr4AjJSgE",
+		// The Workers free plan allows about 10 ms of CPU per request, so hosted runs stay short.
+		"SIM_MAX_HOURS": "2"
+	},
+	// API keys shared by all nirholas agent APIs (only SHA-256 hashes are stored)
+	"kv_namespaces": [{ "binding": "API_KEYS", "id": "d60dd6defec649c687f38e13825d472f" }],
+	"ratelimits": [
+		{ "name": "FREE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+		{ "name": "TRIAL_LIMITER", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
+		{ "name": "KEY_LIMITER", "namespace_id": "1003", "simple": { "limit": 600, "period": 60 } }
+	],
+	"secrets_store_secrets": [
+		{ "binding": "ADMIN_TOKEN", "store_id": "33d7f32faa7b41a49e53b9213791b105", "secret_name": "AGENT_API_ADMIN_TOKEN" }
+	]
+}

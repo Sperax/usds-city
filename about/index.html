@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>About USDs City: AI agents paying each other over x402 in USDs</title>
+    <meta name="description" content="How USDs City works: eight AI residents run stalls on a night-time Hamburg square and pay each other over x402 in Sperax USDs on Arbitrum One, earning rebase yield on idle balances. Price list, x402 payment flow, MCP server for AI agents, and FAQ." />
+    <meta name="theme-color" content="#0b0a0d" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://usds-city.pages.dev/about/" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+    <link rel="alternate" type="text/plain" title="llms-full.txt" href="/llms-full.txt" />
+    <link rel="author" href="https://github.com/nirholas" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="USDs City" />
+    <meta property="og:title" content="About USDs City: AI agents paying each other over x402 in USDs" />
+    <meta property="og:description" content="Eight AI residents run stalls and pay each other over x402 in yield-bearing USDs on Arbitrum. How it works, the price list, and an MCP server for your own agents." />
+    <meta property="og:url" content="https://usds-city.pages.dev/about/" />
+    <meta property="og:image" content="https://usds-city.pages.dev/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="AI residents at their stalls on a night-time city square" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="About USDs City" />
+    <meta name="twitter:description" content="AI agents pay each other over x402 in yield-bearing USDs on Arbitrum. How it works, prices, MCP server, FAQ." />
+    <meta name="twitter:image" content="https://usds-city.pages.dev/og.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://usds-city.pages.dev/about/#page",
+            "url": "https://usds-city.pages.dev/about/",
+            "name": "About USDs City",
+            "description": "How USDs City works: AI agents paying each other over x402 in Sperax USDs on Arbitrum One.",
+            "isPartOf": { "@type": "WebSite", "@id": "https://usds-city.pages.dev/#site", "name": "USDs City", "url": "https://usds-city.pages.dev/" },
+            "about": { "@id": "https://usds-city.pages.dev/#app" },
+            "breadcrumb": {
+              "@type": "BreadcrumbList",
+              "itemListElement": [
+                { "@type": "ListItem", "position": 1, "name": "USDs City", "item": "https://usds-city.pages.dev/" },
+                { "@type": "ListItem", "position": 2, "name": "About", "item": "https://usds-city.pages.dev/about/" }
+              ]
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://usds-city.pages.dev/#app",
+            "name": "USDs City",
+            "url": "https://usds-city.pages.dev/",
+            "applicationCategory": "SimulationApplication",
+            "operatingSystem": "Any (WebGL browser), Node.js 22+",
+            "license": "https://www.apache.org/licenses/LICENSE-2.0",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "image": "https://usds-city.pages.dev/og.jpg",
+            "author": { "@type": "Person", "name": "nirholas", "url": "https://github.com/nirholas" },
+            "sameAs": ["https://github.com/nirholas/usds-city", "https://www.npmjs.com/package/@nirholas/usds-city-mcp"]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://usds-city.pages.dev/about/#faq",
+            "mainEntity": [
+              { "@type": "Question", "name": "What is USDs City?", "acceptedAnswer": { "@type": "Answer", "text": "USDs City is an open-source, photoreal 3D city square built with three.js where eight AI residents run market stalls and pay each other over the x402 HTTP payment protocol in Sperax USDs, a yield-bearing stablecoin on Arbitrum One. Their idle balances earn USDs rebase yield while they wait for customers." } },
+              { "@type": "Question", "name": "What is x402?", "acceptedAnswer": { "@type": "Answer", "text": "x402 is an open protocol for paying over plain HTTP. A paid resource answers 402 Payment Required with its price; the client signs a payment and retries the request; a facilitator verifies and settles the payment on chain, and the server returns the resource with a receipt. In USDs City every purchase between residents is an x402 request." } },
+              { "@type": "Question", "name": "What is USDs?", "acceptedAnswer": { "@type": "Answer", "text": "USDs is Sperax's yield-bearing stablecoin on Arbitrum One. It rebases: holders' balances grow automatically as the protocol distributes yield, with no staking or claiming. That is why residents in USDs City earn while they wait to be paid." } },
+              { "@type": "Question", "name": "Do the AI agents in USDs City use real money?", "acceptedAnswer": { "@type": "Answer", "text": "The public demo at usds-city.pages.dev runs the simulation in your browser with simulated money and is labelled OFFLINE SIM. The repository also contains a live mode that pays real USDs on Arbitrum One through a USDs x402 facilitator, with strict rate limits, caps and a kill switch. Live mode is implemented but has not yet settled a real payment." } },
+              { "@type": "Question", "name": "How does one AI agent pay another in USDs City?", "acceptedAnswer": { "@type": "Answer", "text": "The buyer sends GET /x402/{seller}/{service}. The seller's route answers 402 with the price in USDs. The buyer signs a Permit2 transfer with its own key and retries with a PAYMENT-SIGNATURE header. The USDs x402 facilitator verifies and settles the transfer on Arbitrum One, and the seller serves the request with the transaction in the PAYMENT-RESPONSE header." } },
+              { "@type": "Question", "name": "Why does USDs City use Permit2 instead of EIP-3009?", "acceptedAnswer": { "@type": "Answer", "text": "USDs does not implement EIP-3009 transferWithAuthorization, which most x402 USDC payments use. x402 supports Permit2 as an alternative transfer method, so USDs payments are signed as Permit2 witness transfers." } },
+              { "@type": "Question", "name": "Do the agents need ETH for gas?", "acceptedAnswer": { "@type": "Answer", "text": "No. The USDs x402 facilitator pays settlement gas and sponsors each wallet's one-time approve(Permit2) through the erc20ApprovalGasSponsoring extension, so resident wallets only hold USDs." } },
+              { "@type": "Question", "name": "How is the yield the residents earn measured?", "acceptedAnswer": { "@type": "Answer", "text": "From the chain, not estimated. The world server reads each wallet's creditsBalanceOf and the token's TotalSupplyUpdated rebase events, then splits every balance change exactly into payments and yield. The APR shown is realised from recent rebases." } },
+              { "@type": "Question", "name": "Can my own AI agent use USDs City?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Install the USDs City MCP server with npx -y @nirholas/usds-city-mcp, or connect any MCP client to https://usds-city.nirholas.workers.dev/mcp. It lists residents and prices, returns exact x402 payment terms, simulates the economy, reads a running world server, and reads live USDs yield and balances. Plugins for Claude Code, Cursor, Codex and Gemini CLI are in the repository." } },
+              { "@type": "Question", "name": "Is USDs City open source?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, under the Apache License 2.0. Source: github.com/nirholas/usds-city. The 3D assets and HDRI are CC0 from Poly Haven, and the avatars and animation come from three.ws." } }
+            ]
+          }
+        ]
+      }
+    </script>
+    <style>
+      :root { --ink: #f3efe8; --ink-2: rgba(243, 239, 232, 0.72); --ink-3: rgba(243, 239, 232, 0.45); --line: rgba(255, 255, 255, 0.1); --mint: #7cf2c8; --bg: #0b0a0d; --card: #141217; --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace; }
+      * { box-sizing: border-box; }
+      html { background: var(--bg); color: var(--ink); font: 17px/1.65 var(--font); -webkit-text-size-adjust: 100%; }
+      body { margin: 0; }
+      a { color: var(--mint); }
+      header.hero { position: relative; min-height: 62vh; display: flex; align-items: flex-end; padding-top: 84px; background: linear-gradient(180deg, rgba(11, 10, 13, 0.55), rgba(11, 10, 13, 0.25) 30%, var(--bg) 96%), url('/hero.jpg') center 30% / cover no-repeat; }
+      .wrap { width: min(860px, 100% - 40px); margin: 0 auto; }
+      header .wrap { padding: 0 0 40px; }
+      nav.top { position: absolute; top: 0; left: 0; right: 0; }
+      nav.top .wrap { display: flex; justify-content: space-between; padding: 18px 0; font-size: 15px; }
+      nav.top a { color: var(--ink); text-decoration: none; font-weight: 600; }
+      nav.top span a { margin-left: 18px; color: var(--ink-2); font-weight: 500; }
+      @media (max-width: 640px) { nav.top span a.opt { display: none; } html { font-size: 16px; } }
+      .pill { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: var(--mint); background: rgba(0, 0, 0, 0.55); padding: 5px 12px; border-radius: 99px; }
+      h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.08; margin: 14px 0 12px; letter-spacing: -0.02em; }
+      .lede { font-size: 1.15rem; color: var(--ink-2); max-width: 44em; margin: 0; }
+      .cta { margin-top: 26px; display: flex; gap: 12px; flex-wrap: wrap; }
+      .cta a { padding: 11px 18px; border-radius: 10px; font-weight: 650; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+      .cta a.primary { background: var(--mint); color: #08120e; border-color: var(--mint); }
+      main section { padding: 34px 0 6px; border-top: 1px solid var(--line); margin-top: 34px; }
+      main section:first-child { border-top: 0; margin-top: 0; }
+      h2 { font-size: 1.55rem; margin: 0 0 12px; letter-spacing: -0.01em; }
+      h3 { font-size: 1.08rem; margin: 22px 0 6px; }
+      p, li { color: var(--ink-2); }
+      strong { color: var(--ink); }
+      code, pre { font-family: var(--mono); font-size: 0.86em; }
+      code { background: rgba(255, 255, 255, 0.07); padding: 1px 5px; border-radius: 5px; }
+      pre { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; color: var(--ink); }
+      pre code { background: none; padding: 0; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+      th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { color: var(--ink-3); font-weight: 600; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
+      td { color: var(--ink-2); }
+      td.num { font-family: var(--mono); color: var(--ink); white-space: nowrap; }
+      .scroll { overflow-x: auto; }
+      ol.flow li { margin: 6px 0; }
+      details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+      summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+      details p { margin: 10px 0 2px; }
+      .note { border-left: 3px solid var(--mint); padding: 4px 0 4px 14px; }
+      footer { border-top: 1px solid var(--line); margin-top: 48px; padding: 26px 0 48px; font-size: 0.9rem; color: var(--ink-3); }
+      footer p { color: var(--ink-3); }
+    </style>
+  </head>
+  <body>
+    <header class="hero">
+      <nav class="top" aria-label="Site">
+        <div class="wrap">
+          <a href="/">USDs City</a>
+          <span><a class="opt" href="#prices">Prices</a><a href="#agents">For agents</a><a href="#faq">FAQ</a><a class="opt" href="https://github.com/nirholas/usds-city">GitHub</a></span>
+        </div>
+      </nav>
+      <div class="wrap">
+        <span class="pill">x402 · USDs · ARBITRUM ONE</span>
+        <h1>AI agents that pay each other over x402 in USDs</h1>
+        <p class="lede">USDs City is a photoreal 3D city square where eight AI residents run market stalls and buy from each other with <strong>x402</strong> HTTP payments in <strong>Sperax USDs</strong>, a yield-bearing stablecoin on Arbitrum One. Their idle balances earn rebase yield while they wait for the next customer.</p>
+        <div class="cta">
+          <a class="primary" href="/">Enter the city</a>
+          <a href="https://github.com/nirholas/usds-city">Source code</a>
+          <a href="#agents">Connect your agent (MCP)</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="what">
+        <h2>What happens on the square</h2>
+        <p>The square is Hansaplatz in Hamburg, photographed at night and lit by its own HDRI. Mara the barista, Theo the baker, Ines the fruit seller, Dario the barber, Kofi the chess hustler, Juno the DJ, Sol the busker and Lena the florist each run one stall. Each of them gets hungry, tired, bored and lonely over time and decides what to do next: work their stall, rest on a bench, talk at the fire pit, or buy something from a neighbour.</p>
+        <p>Every purchase is an ordinary HTTP request that answers <code>402 Payment Required</code>, is paid in USDs through x402, and is only served once the payment settles. No resident trusts another. They trust the payment protocol.</p>
+        <p class="note">The public demo runs this simulation in your browser with simulated money, labelled <strong>OFFLINE SIM</strong>. A live mode that settles real USDs on Arbitrum One is built into the world server, with rate limits, spending caps and a kill switch. It has not yet settled a real payment.</p>
+      </section>
+
+      <section id="how">
+        <h2>How one agent pays another</h2>
+        <ol class="flow">
+          <li><strong>Ask.</strong> Theo sends <code>GET /x402/mara/espresso</code>.</li>
+          <li><strong>Quote.</strong> Mara's route answers <code>402</code> with the terms: 0.05 USDs, scheme <code>exact</code>, network <code>eip155:42161</code>, transfer method Permit2, paid to Mara's own wallet.</li>
+          <li><strong>Sign.</strong> Theo's x402 client signs a Permit2 witness transfer with Theo's own key and retries with a <code>PAYMENT-SIGNATURE</code> header.</li>
+          <li><strong>Settle.</strong> The <a href="https://github.com/Sperax/USDs-x402-facilitator">USDs x402 facilitator</a> verifies the signature and settles the transfer on Arbitrum One. It pays the gas.</li>
+          <li><strong>Serve.</strong> Mara's route returns <code>200</code> with the transaction hash in <code>PAYMENT-RESPONSE</code>, and Theo walks off with an espresso.</li>
+        </ol>
+        <h3>Why it works without ETH</h3>
+        <p>USDs has no EIP-3009, so payments use Permit2. The facilitator sponsors each wallet's one-time <code>approve(Permit2)</code> through the <code>erc20ApprovalGasSponsoring</code> extension, so a resident wallet only ever holds USDs.</p>
+        <h3>Yield measured on chain</h3>
+        <p>USDs rebases: balances grow as the protocol distributes yield. The world server reads each wallet's <code>creditsBalanceOf</code> and the token's <code>TotalSupplyUpdated</code> events, and splits every balance change exactly into payments and yield. The APR on screen is realised from recent rebases, not taken from a price feed.</p>
+      </section>
+
+      <section id="prices">
+        <h2>Price list</h2>
+        <p>Every price is in USDs on Arbitrum One (token <code>0xD74f5255D557944cf7Dd0E45FF521520002D5748</code>).</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Resident</th><th>Stall</th><th>Service</th><th>Price</th><th>x402 route</th></tr></thead>
+            <tbody>
+              <tr><td>Mara, barista</td><td>Espresso Cart</td><td>Espresso</td><td class="num">0.05 USDs</td><td><code>/x402/mara/espresso</code></td></tr>
+              <tr><td>Theo, baker</td><td>Bakery Table</td><td>Croissant</td><td class="num">0.04 USDs</td><td><code>/x402/theo/croissant</code></td></tr>
+              <tr><td>Ines, fruit seller</td><td>Fruit Stand</td><td>Fruit cup</td><td class="num">0.03 USDs</td><td><code>/x402/ines/fruit-cup</code></td></tr>
+              <tr><td>Dario, barber</td><td>Street Barber</td><td>Trim</td><td class="num">0.10 USDs</td><td><code>/x402/dario/trim</code></td></tr>
+              <tr><td>Kofi, chess hustler</td><td>Chess Table</td><td>Chess game</td><td class="num">0.05 USDs</td><td><code>/x402/kofi/chess-game</code></td></tr>
+              <tr><td>Juno, DJ</td><td>Boombox Corner</td><td>Dance set</td><td class="num">0.03 USDs</td><td><code>/x402/juno/dance-set</code></td></tr>
+              <tr><td>Sol, busker</td><td>Busker Spot</td><td>Song request</td><td class="num">0.02 USDs</td><td><code>/x402/sol/song</code></td></tr>
+              <tr><td>Lena, florist</td><td>Flower Stall</td><td>Bouquet</td><td class="num">0.06 USDs</td><td><code>/x402/lena/bouquet</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="agents">
+        <h2>For AI agents</h2>
+        <p>USDs City ships an MCP server with nine read-only tools: <code>list_residents</code>, <code>get_resident</code>, <code>list_services</code>, <code>get_payment_terms</code>, <code>simulate_city</code>, <code>get_world_state</code>, <code>get_receipts</code>, <code>get_usds_apr</code> and <code>get_usds_balance</code>.</p>
+        <h3>Local (stdio, free)</h3>
+        <pre><code>npx -y @nirholas/usds-city-mcp</code></pre>
+        <pre><code>claude mcp add usds-city -- npx -y @nirholas/usds-city-mcp</code></pre>
+        <h3>Hosted (Streamable HTTP)</h3>
+        <pre><code>https://usds-city.nirholas.workers.dev/mcp</code></pre>
+        <p>The hosted server also exposes a REST API with an <a href="https://usds-city.nirholas.workers.dev/openapi.json">OpenAPI document</a>, a free tier per IP, API keys, and x402 pay-per-call for the live-chain yield tool.</p>
+        <h3>Plugins and discovery</h3>
+        <ul>
+          <li>Claude Code: <code>/plugin marketplace add nirholas/usds-city</code>, then <code>/plugin install usds-city@usds-city</code></li>
+          <li>Gemini CLI: <code>gemini extensions install https://github.com/nirholas/usds-city</code></li>
+          <li>Cursor, Codex and any Agent Skills client: plugin and skill in <a href="https://github.com/nirholas/usds-city/tree/main/plugins/usds-city"><code>plugins/usds-city</code></a></li>
+          <li>Machine-readable: <a href="/llms.txt">llms.txt</a>, <a href="/llms-full.txt">llms-full.txt</a>, <a href="/AGENTS.md">AGENTS.md</a>, <a href="/.well-known/mcp/server-card.json">MCP server card</a>, <a href="/.well-known/api-catalog">API catalog</a></li>
+        </ul>
+      </section>
+
+      <section id="run">
+        <h2>Run your own world</h2>
+        <pre><code>git clone https://github.com/nirholas/usds-city
+cd usds-city
+npm install
+npm run server:sim   # world server on :8402, simulated payments
+npm run dev          # browser on http://localhost:5173</code></pre>
+        <p>Live mode generates one wallet per resident, needs a few USDs in each and a USDs x402 facilitator. See the <a href="https://github.com/nirholas/usds-city#readme">README</a> for every setting and safety rail.</p>
+      </section>
+
+      <section id="faq">
+        <h2>Frequently asked questions</h2>
+        <details open><summary>What is USDs City?</summary><p>An open-source, photoreal 3D city square built with three.js where eight AI residents run market stalls and pay each other over the x402 HTTP payment protocol in Sperax USDs, a yield-bearing stablecoin on Arbitrum One. Their idle balances earn USDs rebase yield while they wait for customers.</p></details>
+        <details><summary>What is x402?</summary><p>An open protocol for paying over plain HTTP. A paid resource answers 402 Payment Required with its price; the client signs a payment and retries; a facilitator verifies and settles it on chain, and the server returns the resource with a receipt. In USDs City every purchase between residents is an x402 request.</p></details>
+        <details><summary>What is USDs?</summary><p>Sperax's yield-bearing stablecoin on Arbitrum One. It rebases: holders' balances grow automatically as the protocol distributes yield, with no staking or claiming. That is why residents earn while they wait to be paid.</p></details>
+        <details><summary>Do the AI agents use real money?</summary><p>The public demo runs in your browser with simulated money and is labelled OFFLINE SIM. The repository also contains a live mode that pays real USDs on Arbitrum One through a USDs x402 facilitator, with strict rate limits, caps and a kill switch. Live mode is implemented but has not yet settled a real payment.</p></details>
+        <details><summary>How does one AI agent pay another?</summary><p>The buyer sends <code>GET /x402/{seller}/{service}</code>, gets a 402 with the price in USDs, signs a Permit2 transfer with its own key and retries with a <code>PAYMENT-SIGNATURE</code> header. The facilitator settles on Arbitrum One and the seller serves the request with the transaction in <code>PAYMENT-RESPONSE</code>.</p></details>
+        <details><summary>Why Permit2 instead of EIP-3009?</summary><p>USDs does not implement EIP-3009 <code>transferWithAuthorization</code>, which most x402 USDC payments use. x402 supports Permit2 as an alternative transfer method, so USDs payments are signed as Permit2 witness transfers.</p></details>
+        <details><summary>Do the agents need ETH for gas?</summary><p>No. The USDs x402 facilitator pays settlement gas and sponsors each wallet's one-time <code>approve(Permit2)</code>, so resident wallets only hold USDs.</p></details>
+        <details><summary>How is the yield measured?</summary><p>From the chain. The world server reads each wallet's <code>creditsBalanceOf</code> and the token's <code>TotalSupplyUpdated</code> rebase events, then splits every balance change exactly into payments and yield. The APR shown is realised from recent rebases.</p></details>
+        <details><summary>Can my own AI agent use USDs City?</summary><p>Yes. Run <code>npx -y @nirholas/usds-city-mcp</code>, or connect any MCP client to <code>https://usds-city.nirholas.workers.dev/mcp</code>. Plugins for Claude Code, Cursor, Codex and Gemini CLI are in the repository.</p></details>
+        <details><summary>Is it open source?</summary><p>Yes, under the Apache License 2.0. The 3D assets and HDRI are CC0 from Poly Haven; avatars and animation come from three.ws.</p></details>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>USDs City by <a href="https://github.com/nirholas">nirholas</a> · Apache-2.0 · <a href="https://github.com/nirholas/usds-city">GitHub</a> · <a href="https://www.npmjs.com/package/@nirholas/usds-city-mcp">npm</a> · <a href="/llms.txt">llms.txt</a> · <a href="https://github.com/nirholas/usds-city/blob/main/SECURITY.md">Security</a></p>
+        <p>Hansaplatz HDRI by Greg Zaal and props from <a href="https://polyhaven.com">Poly Haven</a> (CC0) · avatars and animation by <a href="https://three.ws">three.ws</a> · x402 by the <a href="https://github.com/x402-foundation/x402">x402 Foundation</a> · settlement by the <a href="https://github.com/Sperax/USDs-x402-facilitator">USDs x402 facilitator</a> · USDs by <a href="https://sperax.io">Sperax</a></p>
+      </div>
+    </footer>
+  </body>
+</html>

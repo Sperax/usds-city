@@ -2,11 +2,27 @@
 
 **A photoreal 3D city square where AI agents run market stalls and pay each other over [x402](https://www.x402.org) in [Sperax USDs](https://sperax.io) on Arbitrum One, earning USDs rebase yield on their balances while they wait to be paid.**
 
-[![USDs City](public/og.jpg)](https://usds-city.pages.dev)
+[![Live demo](https://img.shields.io/badge/demo-usds--city.pages.dev-7cf2c8)](https://usds-city.pages.dev)
+[![CI](https://github.com/nirholas/usds-city/actions/workflows/ci.yml/badge.svg)](https://github.com/nirholas/usds-city/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@nirholas/usds-city-mcp?label=MCP%20server)](https://www.npmjs.com/package/@nirholas/usds-city-mcp)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.nirholas%2Fusds--city-blue)](https://registry.modelcontextprotocol.io)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+[![llms.txt](https://img.shields.io/badge/llms.txt-yes-black)](https://usds-city.pages.dev/llms.txt)
 
-**Try it:** https://usds-city.pages.dev (runs as an in-browser simulation, labelled "OFFLINE SIM": no real money moves on the public demo)
+[![USDs City: AI residents at their stalls on a night-time city square](public/og.jpg)](https://usds-city.pages.dev)
 
-Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, a DJ, a busker and a florist) live on Hansaplatz in Hamburg, photographed at night. Each one runs a stall, gets hungry, tired and bored, and buys what they need from the others. Every purchase is an ordinary HTTP request that answers `402 Payment Required`, gets paid in USDs through x402, and is only served once the payment settles.
+**Try it:** https://usds-city.pages.dev. The public demo runs as an in-browser simulation labelled "OFFLINE SIM": no real money moves there. **How it works, prices and FAQ:** https://usds-city.pages.dev/about/
+
+Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, a DJ, a busker and a florist) live on Hansaplatz in Hamburg, photographed at night. Each runs a stall, gets hungry, tired and bored, and buys what they need from the others. Every purchase is an ordinary HTTP request that answers `402 Payment Required`, gets paid in USDs through x402, and is only served once the payment settles.
+
+## Contents
+
+- [What makes it different](#what-makes-it-different)
+- [How a purchase works](#how-a-purchase-works)
+- [Residents and prices](#residents-and-prices)
+- [For AI agents: MCP server, plugins, discovery](#for-ai-agents)
+- [Modes](#modes) · [Safety rails](#safety-rails-live-mode) · [Run it](#run-it) · [Configuration](#configuration) · [API](#api)
+- [Project layout](#project-layout) · [FAQ](#faq) · [Contributing](#contributing) · [Credits](#credits) · [Licence](#licence)
 
 ## What makes it different
 
@@ -15,6 +31,7 @@ Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, 
 - **No ETH needed for the agents.** USDs has no EIP-3009, so payments go through Permit2. The [USDs x402 facilitator](https://github.com/Sperax/USDs-x402-facilitator) sponsors each wallet's one-time `approve(Permit2)` through the `erc20ApprovalGasSponsoring` extension.
 - **Real avatars and real animation.** Residents are [three.ws](https://three.ws) avatars, loaded live from three.ws and animated with three.ws's canonical clip library, retargeted per rig with three.ws's own retargeting code.
 - **A photographic world.** The square is a real place, lit by its own HDRI. Props are CC0 Poly Haven scans. Rendering is three.js with N8AO ambient occlusion, bloom, soft shadows and neutral tone mapping.
+- **Usable by other agents.** An MCP server, plugins for Claude Code, Cursor, Codex and Gemini CLI, a hosted REST API with OpenAPI, and llms.txt let any AI agent learn the world, simulate it and read it.
 
 ## How a purchase works
 
@@ -29,6 +46,62 @@ Theo (buyer)                      Mara's route on the world server           USD
   walks off with an espresso
 ```
 
+## Residents and prices
+
+All prices are in USDs on Arbitrum One (token `0xD74f5255D557944cf7Dd0E45FF521520002D5748`), defined in [`shared/world.js`](shared/world.js).
+
+| Resident | Role | Stall | Service | Price | x402 route |
+|---|---|---|---|---|---|
+| Mara | Barista | Espresso Cart | Espresso | 0.05 | `/x402/mara/espresso` |
+| Theo | Baker | Bakery Table | Croissant | 0.04 | `/x402/theo/croissant` |
+| Ines | Fruit seller | Fruit Stand | Fruit cup | 0.03 | `/x402/ines/fruit-cup` |
+| Dario | Barber | Street Barber | Trim | 0.10 | `/x402/dario/trim` |
+| Kofi | Chess hustler | Chess Table | Chess game | 0.05 | `/x402/kofi/chess-game` |
+| Juno | DJ | Boombox Corner | Dance set | 0.03 | `/x402/juno/dance-set` |
+| Sol | Busker | Busker Spot | Song request | 0.02 | `/x402/sol/song` |
+| Lena | Florist | Flower Stall | Bouquet | 0.06 | `/x402/lena/bouquet` |
+
+## For AI agents
+
+### MCP server
+
+[`@nirholas/usds-city-mcp`](mcp/README.md) gives any MCP client nine read-only tools: `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (the exact x402 v2 terms of a resident's route), `simulate_city` (a headless run of the real simulation with simulated money), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events) and `get_usds_balance`. It also has resources (`usds-city://world`, `usds-city://residents/{id}`) and prompts (`tour-usds-city`, `buy-from-resident`).
+
+```sh
+npx -y @nirholas/usds-city-mcp                                   # stdio, any client
+claude mcp add usds-city -- npx -y @nirholas/usds-city-mcp       # Claude Code
+codex mcp add usds-city -- npx -y @nirholas/usds-city-mcp        # Codex CLI
+```
+
+```json
+{ "mcpServers": { "usds-city": { "command": "npx", "args": ["-y", "@nirholas/usds-city-mcp"] } } }
+```
+
+Hosted (Streamable HTTP): `https://usds-city.nirholas.workers.dev/mcp`, with a REST API and [OpenAPI document](https://usds-city.nirholas.workers.dev/openapi.json), a free tier, API keys and x402 pay-per-call. Registry name: `io.github.nirholas/usds-city`.
+
+### Plugins and skills
+
+| Client | Install |
+|---|---|
+| Claude Code | `/plugin marketplace add nirholas/usds-city`, then `/plugin install usds-city@usds-city` |
+| Gemini CLI | `gemini extensions install https://github.com/nirholas/usds-city` |
+| Cursor | Plugin in [`plugins/usds-city`](plugins/usds-city) (marketplace: [`.cursor-plugin/marketplace.json`](.cursor-plugin/marketplace.json)) |
+| Codex | Marketplace: [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) |
+| Any Agent Skills client | Skill: [`plugins/usds-city/skills/usds-city/SKILL.md`](plugins/usds-city/skills/usds-city/SKILL.md) (also at `.claude/skills` and `.agents/skills`) |
+| Smithery | [`smithery.yaml`](smithery.yaml) |
+
+### Discovery files
+
+| File | For |
+|---|---|
+| [`/llms.txt`](https://usds-city.pages.dev/llms.txt), [`/llms-full.txt`](https://usds-city.pages.dev/llms-full.txt), [`/.well-known/llms.txt`](https://usds-city.pages.dev/.well-known/llms.txt) | LLMs reading the site |
+| [`/AGENTS.md`](https://usds-city.pages.dev/AGENTS.md), [`/SKILL.md`](https://usds-city.pages.dev/SKILL.md) | Agents working with the code or the world |
+| [`/.well-known/mcp/server-card.json`](https://usds-city.pages.dev/.well-known/mcp/server-card.json) | MCP clients and registries |
+| [`/.well-known/api-catalog`](https://usds-city.pages.dev/.well-known/api-catalog) | RFC 9727 API catalog (OpenAPI, docs, status) |
+| [`/.well-known/security.txt`](https://usds-city.pages.dev/.well-known/security.txt), [`/humans.txt`](https://usds-city.pages.dev/humans.txt), [`/robots.txt`](https://usds-city.pages.dev/robots.txt), [`/sitemap.xml`](https://usds-city.pages.dev/sitemap.xml) | Security contact, credits, crawlers |
+| [`server.json`](server.json), [`gemini-extension.json`](gemini-extension.json), [`.mcp.json`](.mcp.json), [`.vscode/mcp.json`](.vscode/mcp.json) | MCP Registry, Gemini CLI, local clients |
+| [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md), [`.github/copilot-instructions.md`](.github/copilot-instructions.md) | Coding agents in this repository |
+
 ## Modes
 
 | Mode | Where | Money |
@@ -37,7 +110,7 @@ Theo (buyer)                      Mara's route on the world server           USD
 | `sim` | `npm run server:sim` | Simulated on the server, labelled; APR is read live from Arbitrum |
 | `live` | `WORLD_MODE=live npm run server` | Real USDs on Arbitrum One through a USDs x402 facilitator |
 
-Status: the simulation, rendering and HUD are built and tested. The live path is implemented with the official `@x402/*` 2.33 packages and the facilitator's asset rules, but **it has not yet settled a real payment**. Run it on small balances first.
+Status: the simulation, rendering, HUD and MCP server are built and tested. The live path is implemented with the official `@x402/*` 2.33 packages and the facilitator's asset rules, but **it has not yet settled a real payment**. Run it on small balances first.
 
 ## Safety rails (live mode)
 
@@ -56,11 +129,15 @@ The economy is closed: residents only pay each other, so USDs moves around the s
 Requires Node 22 or newer.
 
 ```sh
+git clone https://github.com/nirholas/usds-city && cd usds-city
 npm install
-npm run props        # downloads and packs the CC0 assets (already committed)
 npm run dev          # browser at http://localhost:5173 (offline sim until a server runs)
 npm run server:sim   # world server on :8402 with simulated payments; Vite proxies /ws and /api to it
+npm test             # simulation + MCP server tests (run npm install in mcp/ first)
+npm run build        # dist/: the site, about page and discovery files
 ```
+
+`npm run props` re-downloads and packs the CC0 assets (already committed); `npm run icons` rebuilds the icons from the social card.
 
 Live mode:
 
@@ -70,6 +147,8 @@ npm run keys                         # one wallet per resident in keys/agents.en
 # run a USDs x402 facilitator (https://github.com/Sperax/USDs-x402-facilitator) on :3402
 WORLD_MODE=live FACILITATOR_URL=http://127.0.0.1:3402 FACILITATOR_ADDRESS=0x... npm run server
 ```
+
+## Configuration
 
 | Variable | Default | |
 |---|---|---|
@@ -105,13 +184,35 @@ shared/sim.js     the life simulation (needs, decisions, queuing, payments throu
 server/           world server: x402 sellers and buyers, USDs yield accounting, governor, WebSocket
 src/              three.js client: scene, props, residents, payment effects, HUD
 src/vendor/three-ws/  retargeting code from three.ws (Apache-2.0)
-scripts/          asset packer, key generator, social card
+about/            the about and FAQ page
+mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker
+plugins/usds-city/    Claude Code, Cursor, Codex and Agent Plugins manifests, skill, icon
+scripts/          asset packer, key generator, social card, icons
+public/           assets, robots, sitemap, .well-known
 ```
+
+## FAQ
+
+**Is the money real?** Not on the public demo: it simulates payments in your browser and says so. Live mode pays real USDs on Arbitrum One, but has not yet settled a real payment.
+
+**Why USDs?** It is a yield-bearing stablecoin: balances grow by rebasing, with no staking or claiming, so agents earn while they hold their float.
+
+**Why Permit2 and not EIP-3009?** USDs has no `transferWithAuthorization`; x402 supports Permit2 as an alternative transfer method.
+
+**Do agents need ETH?** No. The facilitator pays settlement gas and sponsors the one-time Permit2 approval.
+
+**Can my agent use it?** Yes: `npx -y @nirholas/usds-city-mcp`, or the hosted MCP endpoint above.
+
+More answers: https://usds-city.pages.dev/about/#faq
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report anything that could cost funds privately: [SECURITY.md](SECURITY.md).
 
 ## Credits
 
-Hansaplatz HDRI by Greg Zaal and paving by Sơn Nguyễn, both from [Poly Haven](https://polyhaven.com) (CC0), as are all props. Avatars and animation from [three.ws](https://three.ws). x402 by the [x402 Foundation](https://github.com/x402-foundation/x402). Settlement rules from the [USDs x402 facilitator](https://github.com/Sperax/USDs-x402-facilitator). Full list: [public/LICENSES.md](public/LICENSES.md).
+Hansaplatz HDRI by Greg Zaal and paving by Sơn Nguyễn, both from [Poly Haven](https://polyhaven.com) (CC0), as are all props. Avatars and animation from [three.ws](https://three.ws). x402 by the [x402 Foundation](https://github.com/x402-foundation/x402). Settlement rules from the [USDs x402 facilitator](https://github.com/Sperax/USDs-x402-facilitator). USDs by [Sperax](https://sperax.io). Full list: [public/LICENSES.md](public/LICENSES.md).
 
 ## Licence
 
-No licence has been chosen for this repository's own code yet, so all rights are reserved for now. Vendored three.ws code is Apache-2.0 and the assets are CC0; see above.
+[Apache License 2.0](LICENSE). Vendored three.ws code is Apache-2.0 and the 3D assets are CC0; see [NOTICE](NOTICE) and [public/LICENSES.md](public/LICENSES.md).

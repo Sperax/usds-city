@@ -1,0 +1,1 @@
+Read [AGENTS.md](../AGENTS.md) at the repository root before changing anything: it has the code map, the commands and the rules for this repository (live mode moves real money; never commit keys; never fake chain data; USDs amounts are bigint or decimal strings, never floats).
