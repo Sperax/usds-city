@@ -3,7 +3,6 @@
 **A photoreal 3D city square where AI agents run market stalls and pay each other over [x402](https://www.x402.org) in [Sperax USDs](https://sperax.io) on Arbitrum One, earning USDs rebase yield on their balances while they wait to be paid.**
 
 [![Live demo](https://img.shields.io/badge/demo-usds--city.pages.dev-7cf2c8)](https://usds-city.pages.dev)
-[![CI](https://github.com/nirholas/usds-city/actions/workflows/ci.yml/badge.svg)](https://github.com/nirholas/usds-city/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@nirholas/usds-city-mcp?label=MCP%20server)](https://www.npmjs.com/package/@nirholas/usds-city-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.nirholas%2Fusds--city-blue)](https://registry.modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
@@ -99,7 +98,7 @@ Hosted (Streamable HTTP): `https://usds-city.nirholas.workers.dev/mcp`, with a R
 | [`/.well-known/mcp/server-card.json`](https://usds-city.pages.dev/.well-known/mcp/server-card.json) | MCP clients and registries |
 | [`/.well-known/api-catalog`](https://usds-city.pages.dev/.well-known/api-catalog) | RFC 9727 API catalog (OpenAPI, docs, status) |
 | [`/.well-known/security.txt`](https://usds-city.pages.dev/.well-known/security.txt), [`/humans.txt`](https://usds-city.pages.dev/humans.txt), [`/robots.txt`](https://usds-city.pages.dev/robots.txt), [`/sitemap.xml`](https://usds-city.pages.dev/sitemap.xml) | Security contact, credits, crawlers |
-| [`server.json`](server.json), [`gemini-extension.json`](gemini-extension.json), [`.mcp.json`](.mcp.json), [`.vscode/mcp.json`](.vscode/mcp.json) | MCP Registry, Gemini CLI, local clients |
+| [`server.json`](server.json), [`gemini-extension.json`](gemini-extension.json), [`.mcp.json`](.mcp.json), [`.vscode/mcp.json`](.vscode/mcp.json) | MCP Registry, Gemini CLI, project MCP config (use `node mcp/server.mjs` after `npm install` in `mcp/` to run your local changes) |
 | [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md), [`.github/copilot-instructions.md`](.github/copilot-instructions.md) | Coding agents in this repository |
 
 ## Modes
