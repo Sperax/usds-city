@@ -89,12 +89,38 @@ export function buildPrompt(req) {
 // ── Output cleaning ─────────────────────────────────────────────
 
 // Words a public page should never show; the model is told the same, this is the backstop.
-const BLOCK = /\b(n[i1]gg|f[a@]gg?[o0]?t|r[e3]t[a@]rd|k[i1]ke|sp[i1]c|ch[i1]nk|tr[a@]nn(y|ie)|c[u\*]nt|wh[o0]re|sl[u\*]t|rap(e|ist)|nazi|hitler|porn|nude|blowjob|dick|cock|pussy)\w*/i;
+// Whole words with their plural or verb endings only, so the square's ordinary vocabulary
+// (spicy, cocktail, grape, Dickens) is never mistaken for a slur.
+const BLOCK = new RegExp(
+	`\\b(?:${[
+		'n[i1]gg(?:a|ah|er|uh)[sz]?',
+		'f[a@]gg?[o0]?t?s?',
+		'r[e3]t[a@]rd(?:s|ed)?',
+		'k[i1]kes?',
+		'sp[i1]cs?',
+		'ch[i1]nks?',
+		'tr[a@]nn(?:y|ies)',
+		'c[u*]nts?',
+		'wh[o0]res?',
+		'sl[u*]ts?(?:ty)?',
+		'rap(?:e|es|ed|ing|ist|ists)',
+		'nazis?',
+		'hitler',
+		'porn\\w*',
+		'nudes?',
+		'nudity',
+		'blowjobs?',
+		'dicks?',
+		'cocks?',
+		'puss(?:y|ies)',
+	].join('|')})\\b`,
+	'i',
+);
 const URL = /\b(https?:\/\/|www\.)\S+/gi;
 const ADDR = /\b0x[a-f0-9]{8,}\b/gi;
 
 export function cleanLine(text) {
-	let t = clip(text, 140).replace(URL, '').replace(ADDR, '').replace(/[<>]/g, '').trim();
+	let t = clip(text, 140).replace(URL, '').replace(ADDR, '').replace(/[<>]/g, '').replace(/\s{2,}/g, ' ').trim();
 	t = t.replace(/^["'“]|["'”]$/g, '').trim();
 	if (!t || BLOCK.test(t)) return null;
 	return t.length > 110 ? `${t.slice(0, 107).replace(/\s+\S*$/, '')}…` : t;
@@ -154,12 +180,20 @@ export function parseConversation(raw, req) {
 async function workersAi(env, system, user) {
 	if (!env.AI) throw new Error('no AI binding');
 	const model = env.BRAIN_WORKERS_AI_MODEL || WORKERS_AI_MODEL;
-	const out = await env.AI.run(model, {
-		messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-		max_tokens: 700,
-		temperature: 0.95,
-		response_format: { type: 'json_schema', json_schema: CONVERSATION_SCHEMA },
+	// AI.run takes no abort signal, so race it against the same timeout the HTTP providers use.
+	let timer;
+	const timeout = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new Error('workers-ai timed out')), Number(env.BRAIN_TIMEOUT_MS || 12000));
 	});
+	const out = await Promise.race([
+		env.AI.run(model, {
+			messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+			max_tokens: 700,
+			temperature: 0.95,
+			response_format: { type: 'json_schema', json_schema: CONVERSATION_SCHEMA },
+		}),
+		timeout,
+	]).finally(() => clearTimeout(timer));
 	const text = typeof out?.response === 'string' ? out.response : out?.response ? JSON.stringify(out.response) : out?.choices?.[0]?.message?.content;
 	return { text, model };
 }
@@ -184,7 +218,7 @@ export function providerOrder(env) {
 	return String(env.BRAIN_PROVIDERS || DEFAULT_ORDER).split(',').map((s) => s.trim()).filter((n) => n === 'workers-ai' || OPENAI_COMPAT[n]);
 }
 
-/** Write one conversation. Returns null when every provider failed or refused. */
+/** Write one conversation. Returns { error, tried } when every provider failed or gave an unusable reply. */
 export async function converse(env, req) {
 	const user = buildPrompt(req);
 	const tried = [];

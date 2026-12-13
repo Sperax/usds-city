@@ -43,9 +43,16 @@ test('replies become clean conversations with known speakers and intents only', 
 
 test('lines with slurs, links or addresses are dropped or scrubbed', () => {
 	assert.equal(cleanLine('what a nazi thing to say'), null);
-	assert.equal(cleanLine('send it to 0x4022D44356c103C67FD5c3C7E2a04A2aA14B5bb1 now'), 'send it to  now');
-	assert.equal(cleanLine('see https://example.com/x for more'), 'see  for more');
+	assert.equal(cleanLine('send it to 0x4022D44356c103C67FD5c3C7E2a04A2aA14B5bb1 now'), 'send it to now');
+	assert.equal(cleanLine('see https://example.com/x for more'), 'see for more');
 	assert.ok(cleanLine('a'.repeat(200)).length <= 110);
+	for (const bad of ['you slut', 'he is a retard', 'total cunt', 'she was raped', 'nazis everywhere']) assert.equal(cleanLine(bad), null, bad);
+});
+
+test('ordinary night-out words are never mistaken for slurs', () => {
+	for (const ok of ['Try the spicy sausage', 'Two cocktails, please', 'Grapes are in season', 'I am reading Dickens', 'Fresh spices from Lisbon', 'A cockatoo on the lamp post', 'Scunthorpe is far']) {
+		assert.equal(cleanLine(ok), ok, ok);
+	}
 });
 
 test('providers are tried in order until one answers', async () => {
@@ -58,4 +65,12 @@ test('providers are tried in order until one answers', async () => {
 	assert.match(c.source, /^workers-ai:/);
 	const missingKey = await converse({ BRAIN_PROVIDERS: 'groq' }, req);
 	assert.match(missingKey.tried[0], /no GROQ_API_KEY/);
+});
+
+test('a Workers AI call that hangs times out and the next provider is tried', async () => {
+	const req = parseRequest(body);
+	const hung = { BRAIN_PROVIDERS: 'workers-ai,groq', BRAIN_TIMEOUT_MS: '20', AI: { run: () => new Promise(() => {}) } };
+	const out = await converse(hung, req);
+	assert.equal(out.error, 'no provider answered');
+	assert.deepEqual(out.tried, ['workers-ai: workers-ai timed out', 'groq: no GROQ_API_KEY']);
 });
