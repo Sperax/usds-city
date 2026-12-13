@@ -10,6 +10,8 @@ const CSS = `
   background: var(--glass, rgba(14, 12, 16, 0.62)); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
   border: 1px solid var(--line, rgba(255, 255, 255, 0.09)); border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); z-index: 5; }
 .overheard header { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 14px 8px; cursor: pointer; }
+.overheard h3 button { all: unset; cursor: pointer; border-radius: 4px; }
+.overheard h3 button:focus-visible { outline: 2px solid var(--mint, #7cf2c8); outline-offset: 3px; }
 .overheard h3 { margin: 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3, rgba(243, 239, 232, 0.42)); font-weight: 600; }
 .overheard header span { color: var(--ink-3, rgba(243, 239, 232, 0.42)); font-size: 11px; }
 .overheard ol { list-style: none; margin: 0; padding: 0 8px 10px; overflow-y: auto; scrollbar-width: thin; }
@@ -23,6 +25,7 @@ const CSS = `
 .overheard.collapsed ol { display: none; }
 .overheard li.fresh { animation: overheard-in 0.4s ease-out; }
 @keyframes overheard-in { from { background: rgba(124, 242, 200, 0.14); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .overheard li.fresh { animation: none; } }
 @media (max-width: 1100px) { .overheard { left: auto; right: 16px; bottom: auto; top: 50vh; width: 300px; max-height: 28vh; } }
 @media (max-width: 900px) { .overheard { display: none; } }
 `;
@@ -43,10 +46,15 @@ export class Overheard {
     this.el = document.createElement('section');
     this.el.className = 'overheard';
     this.el.setAttribute('aria-label', 'Overheard conversations');
-    this.el.innerHTML = '<header><h3>Overheard</h3><span class="meta">listening…</span></header><ol aria-live="polite"></ol>';
+    this.el.innerHTML = '<header><h3><button type="button" aria-expanded="true" aria-controls="overheard-log">Overheard</button></h3><span class="meta">listening…</span></header><ol id="overheard-log" aria-live="polite"></ol>';
     this.list = this.el.querySelector('ol');
     this.meta = this.el.querySelector('.meta');
-    this.el.querySelector('header').addEventListener('click', () => this.el.classList.toggle('collapsed'));
+    // The whole header toggles for the mouse; the button inside makes it reachable by keyboard.
+    const toggle = this.el.querySelector('h3 button');
+    this.el.querySelector('header').addEventListener('click', () => {
+      const collapsed = this.el.classList.toggle('collapsed');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+    });
     this.list.addEventListener('click', (e) => {
       const id = e.target?.dataset?.id;
       if (id) this.onSelect?.(id);

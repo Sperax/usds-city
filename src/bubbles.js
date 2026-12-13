@@ -25,6 +25,10 @@ const CSS = `
 .bubble.typing span:nth-child(2) { animation-delay: 0.2s; }
 .bubble.typing span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes bubble-dot { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .bubble { transition: none; transform: none; }
+  .bubble.typing span { animation: none; opacity: 0.6; }
+}
 .bubble .who { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8a5cf6; margin-bottom: 1px; }
 .bubble.thought { background: rgba(30, 28, 36, 0.88); color: #e9e4f5; font-style: italic; }
 .bubble.thought::after { border-top-color: rgba(30, 28, 36, 0.88); }

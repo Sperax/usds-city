@@ -65,6 +65,8 @@ function neonTexture(text, color, sub = '') {
 }
 
 export function addNightlife(scene) {
+  // Visitors who ask the OS for less motion get steady lights: no beat pulse, flicker or twinkle.
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const group = new THREE.Group();
   group.name = 'nightlife';
   scene.add(group);
@@ -110,7 +112,7 @@ export function addNightlife(scene) {
     if (t - twinkleAt < 0.12) return;
     twinkleAt = t;
     bulbs.forEach((b, i) => {
-      const k = 2.2 + Math.sin(t * 1.7 + b.phase) * 0.45 + (Math.random() < 0.004 ? -1.6 : 0);
+      const k = calm ? 2.2 : 2.2 + Math.sin(t * 1.7 + b.phase) * 0.45 + (Math.random() < 0.004 ? -1.6 : 0);
       bulbMesh.setColorAt(i, col.set(b.color).multiplyScalar(k));
     });
     bulbMesh.instanceColor.needsUpdate = true;
@@ -136,7 +138,7 @@ export function addNightlife(scene) {
     const phase = Math.random() * 10;
     updates.push((t) => {
       // Neon hum: a steady glow with the odd flicker.
-      const flick = Math.sin(t * 31 + phase) > 0.985 ? 0.55 : 1;
+      const flick = !calm && Math.sin(t * 31 + phase) > 0.985 ? 0.55 : 1;
       panel.material.color.setScalar(base * flick);
     });
   }
@@ -163,17 +165,18 @@ export function addNightlife(scene) {
     group.add(leds);
     const hue = new THREE.Color();
     updates.push((t) => {
-      const ph = (t % beat) / beat;
-      const kick = Math.exp(-ph * 6);
+      // Calm: a steady glow, with the swing and colours held where they start.
+      const now = calm ? 0 : t;
+      const kick = calm ? 0.3 : Math.exp(-((t % beat) / beat) * 6);
       spots.forEach((s, i) => {
         s.intensity = 18 + 46 * kick;
-        const swing = Math.sin(t * 0.9 + i * Math.PI) * 1.8;
+        const swing = Math.sin(now * 0.9 + i * Math.PI) * 1.8;
         s.position.x = dj.x + (i ? 1.2 : -1.2) + swing * 0.3;
-        hue.setHSL(((t * 0.05 + i * 0.5) % 1), 0.85, 0.55);
+        hue.setHSL(((now * 0.05 + i * 0.5) % 1), 0.85, 0.55);
         s.color.copy(hue);
       });
-      target.position.x = dj.x + Math.sin(dj.face) * 2.6 + Math.sin(t * 0.7) * 1.2;
-      leds.material.color.setHSL((t * 0.2) % 1, 0.9, 0.5).multiplyScalar(1.5 + kick * 2);
+      target.position.x = dj.x + Math.sin(dj.face) * 2.6 + Math.sin(now * 0.7) * 1.2;
+      leds.material.color.setHSL((now * 0.2) % 1, 0.9, 0.5).multiplyScalar(1.5 + kick * 2);
     });
   }
 
