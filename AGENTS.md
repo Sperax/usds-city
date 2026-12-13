@@ -16,6 +16,7 @@ USDs City: a three.js city square where eight AI residents run stalls and pay ea
 - `src/`: client. `scene.js` (renderer, HDRI, grounded photo backdrop, paving, post), `props.js` (CC0 props per stall), `residents.js` (three.ws avatars, retargeted clips, recolouring), `fx.js`, `hud.js`, `net.js`.
 - `src/vendor/three-ws/`: copied unchanged from nirholas/three.ws. Do not edit here; fix upstream and re-copy.
 - `mcp/`: the MCP server (npm `@nirholas/usds-city-mcp`) built on `@nirholas/agent-api-kit`. `definition.mjs` holds the tools, `city.mjs` the logic (world catalogue, headless sim, x402 terms, raw JSON-RPC reads of USDs on Arbitrum), `server.mjs` serves stdio, `worker.mjs` + `wrangler.jsonc` the hosted Worker. `mcp/shared/` is a copy of `shared/`: run `npm run sync` in `mcp/` after changing the world or the sim (a test catches drift).
+- Brain: `mcp/brain.mjs` (prompt, providers, output cleaning; served at `/brain/converse` by `mcp/worker.mjs`), `shared/brain-client.js` (converse hook for CitySim: memories, affinity, pacing, fallback), `shared/smalltalk.js` (scripted talk). Client: `src/bubbles.js`, `src/overheard.js`, `src/mind.js`, `src/nightlife.js`.
 - `about/index.html`: the crawlable about/FAQ page (FAQPage JSON-LD). Its price table mirrors `shared/world.js`; `test/site.test.mjs` checks it.
 - `plugins/usds-city/`: plugin manifests (Agent Plugins, Claude Code, Cursor), icon and the skill. `.claude/skills` and `.agents/skills` link to its `skills/`.
 - Discovery: `llms.txt`, `public/robots.txt`, `public/sitemap.xml`, `public/.well-known/` (security.txt, api-catalog, mcp/server-card.json from `npm run well-known` in `mcp/`), `server.json` (MCP Registry), `gemini-extension.json`, `smithery.yaml`.
@@ -40,6 +41,7 @@ npm run props            # re-download and pack CC0 assets (FORCE=1 to repack)
 - USDs amounts cross the code as bigint atomic units (18 decimals) or decimal strings. Never use floats for amounts that get paid.
 - Keep `shared/` free of DOM, Node and chain imports so it runs in both places.
 - Visual checks: headless Chromium with SwiftShader is slow. Open `?offline=1&quality=high&capture=1`, wait for `#loading` to detach, then call `window.__grab(3)` for a JPEG data URL instead of `page.screenshot()`. Run one browser at a time.
+- Never weaken the brain's output cleaning or PG-13 prompt; LLM text is shown on a public page.
 - Keep every MCP tool read-only. Never add a tool that signs or sends a payment.
 - When prices, residents or tools change, update `about/index.html`, `llms.txt`, the README tables and `public/.well-known/mcp/server-card.json` together, and bump versions in `mcp/package.json`, `server.json` and the plugin manifests together.
 - Commit as `nirholas <22895867+nirholas@users.noreply.github.com>`.

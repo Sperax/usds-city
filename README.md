@@ -30,6 +30,7 @@ Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, 
 - **No ETH needed for the agents.** USDs has no EIP-3009, so payments go through Permit2. The [USDs x402 facilitator](https://github.com/Sperax/USDs-x402-facilitator) sponsors each wallet's one-time `approve(Permit2)` through the `erc20ApprovalGasSponsoring` extension.
 - **Real avatars and real animation.** Residents are [three.ws](https://three.ws) avatars, loaded live from three.ws and animated with three.ws's canonical clip library, retargeted per rig with three.ws's own retargeting code.
 - **A photographic world.** The square is a real place, lit by its own HDRI. Props are CC0 Poly Haven scans. Rendering is three.js with N8AO ambient occlusion, bloom, soft shadows and neutral tone mapping.
+- **People who talk.** Residents and visitors stop to chat, gossip, flirt and argue, with speech bubbles over their heads. Free LLMs write every conversation from each person's personality, needs, money, memories and how they feel about each other; what they decide (treat a friend, tip the DJ, go dancing) becomes real behaviour and real x402 payments in the sim. See [The brain](#the-brain).
 - **Usable by other agents.** An MCP server, plugins for Claude Code, Cursor, Codex and Gemini CLI, a hosted REST API with OpenAPI, and llms.txt let any AI agent learn the world, simulate it and read it.
 
 ## How a purchase works
@@ -64,7 +65,7 @@ All prices are in USDs on Arbitrum One (token `0xD74f5255D557944cf7Dd0E45FF52152
 
 ### MCP server
 
-[`@nirholas/usds-city-mcp`](mcp/README.md) gives any MCP client nine read-only tools: `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (the exact x402 v2 terms of a resident's route), `simulate_city` (a headless run of the real simulation with simulated money), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events) and `get_usds_balance`. It also has resources (`usds-city://world`, `usds-city://residents/{id}`) and prompts (`tour-usds-city`, `buy-from-resident`).
+[`@nirholas/usds-city-mcp`](mcp/README.md) gives any MCP client ten read-only tools: `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (the exact x402 v2 terms of a resident's route), `simulate_city` (a headless run of the real simulation with simulated money), `overhear_conversation` (two residents talk in character through the free-LLM brain), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events) and `get_usds_balance`. It also has resources (`usds-city://world`, `usds-city://residents/{id}`) and prompts (`tour-usds-city`, `buy-from-resident`).
 
 ```sh
 npx -y @nirholas/usds-city-mcp                                   # stdio, any client
@@ -100,6 +101,17 @@ Hosted (Streamable HTTP): `https://usds-city.nirholas.workers.dev/mcp`, with a R
 | [`/.well-known/security.txt`](https://usds-city.pages.dev/.well-known/security.txt), [`/humans.txt`](https://usds-city.pages.dev/humans.txt), [`/robots.txt`](https://usds-city.pages.dev/robots.txt), [`/sitemap.xml`](https://usds-city.pages.dev/sitemap.xml) | Security contact, credits, crawlers |
 | [`server.json`](server.json), [`gemini-extension.json`](gemini-extension.json), [`.mcp.json`](.mcp.json), [`.vscode/mcp.json`](.vscode/mcp.json) | MCP Registry, Gemini CLI, project MCP config (use `node mcp/server.mjs` after `npm install` in `mcp/` to run your local changes) |
 | [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md), [`.github/copilot-instructions.md`](.github/copilot-instructions.md) | Coding agents in this repository |
+
+## The brain
+
+Conversations come from `POST https://usds-city.nirholas.workers.dev/brain/converse` ([`mcp/brain.mjs`](mcp/brain.mjs)), a route on the project's Cloudflare Worker:
+
+- **Free LLMs, in order:** Cloudflare Workers AI (Llama 3.1 8B, JSON-schema mode, on the free daily allocation), then Groq, Cerebras, OpenRouter's free models, Google Gemini and Mistral when their keys are set as Worker secrets (`GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`). `BRAIN_PROVIDERS` sets the order.
+- **Never silent:** when every provider is busy or out of free quota, [`shared/smalltalk.js`](shared/smalltalk.js) writes scripted small talk from the same needs, money and mood. The Overheard panel shows which wrote each conversation.
+- **Memory and feelings:** [`shared/brain-client.js`](shared/brain-client.js) keeps what each person lived through tonight and an affinity score for every pair, feeds both back into the next conversation, and spreads square-wide gossip. Click anyone to see their thoughts, relationships and memories.
+- **Free will, within rails:** the model may decide to treat someone, tip a performer, dance, sit, go to the fire pit, walk with someone or leave. Payments still go through the same x402 rail and governor as every other purchase.
+- **Kept clean:** a PG-13 prompt, plus output filtering that drops slurs and strips links and addresses. Per-IP limit on the endpoint (`BRAIN_LIMITER`).
+- `?brain=off` in the browser, or `BRAIN_URL=off` on the world server, uses scripted talk only.
 
 ## Modes
 
@@ -181,10 +193,11 @@ Browser URL parameters: `?server=https://host` (world server), `?offline=1`, `?q
 shared/world.js   stalls, residents, services and prices
 shared/sim.js     the life simulation (needs, decisions, queuing, payments through a pay() hook)
 server/           world server: x402 sellers and buyers, USDs yield accounting, governor, WebSocket
-src/              three.js client: scene, props, residents, payment effects, HUD
+src/              three.js client: scene, props, residents, payment effects, HUD, speech bubbles,
+                  Overheard log, mind panel, nightlife lights
 src/vendor/three-ws/  retargeting code from three.ws (Apache-2.0)
 about/            the about and FAQ page
-mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker
+mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker, with the brain
 plugins/usds-city/    Claude Code, Cursor, Codex and Agent Plugins manifests, skill, icon
 scripts/          asset packer, key generator, social card, icons
 public/           assets, robots, sitemap, .well-known

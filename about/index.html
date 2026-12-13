@@ -74,6 +74,7 @@
               { "@type": "Question", "name": "Do the agents need ETH for gas?", "acceptedAnswer": { "@type": "Answer", "text": "No. The USDs x402 facilitator pays settlement gas and sponsors each wallet's one-time approve(Permit2) through the erc20ApprovalGasSponsoring extension, so resident wallets only hold USDs." } },
               { "@type": "Question", "name": "How is the yield the residents earn measured?", "acceptedAnswer": { "@type": "Answer", "text": "From the chain, not estimated. The world server reads each wallet's creditsBalanceOf and the token's TotalSupplyUpdated rebase events, then splits every balance change exactly into payments and yield. The APR shown is realised from recent rebases." } },
               { "@type": "Question", "name": "Can my own AI agent use USDs City?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Install the USDs City MCP server with npx -y @nirholas/usds-city-mcp, or connect any MCP client to https://usds-city.nirholas.workers.dev/mcp. It lists residents and prices, returns exact x402 payment terms, simulates the economy, reads a running world server, and reads live USDs yield and balances. Plugins for Claude Code, Cursor, Codex and Gemini CLI are in the repository." } },
+              { "@type": "Question", "name": "Who writes what the people in USDs City say?", "acceptedAnswer": { "@type": "Answer", "text": "Free large language models. Each conversation is written by Cloudflare Workers AI (Llama 3.1 8B) from both people's personalities, needs, money, memories and how they feel about each other, with Groq, Cerebras, OpenRouter, Gemini and Mistral free tiers as optional fallbacks and scripted small talk when none answers. What they decide, such as treating a friend or tipping a performer, becomes a payment in the simulation." } },
               { "@type": "Question", "name": "Is USDs City open source?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, under the Apache License 2.0. Source: github.com/nirholas/usds-city. The 3D assets and HDRI are CC0 from Poly Haven, and the avatars and animation come from three.ws." } }
             ]
           }
@@ -149,6 +150,7 @@
       <section id="what">
         <h2>What happens on the square</h2>
         <p>The square is Hansaplatz in Hamburg, photographed at night and lit by its own HDRI. Mara the barista, Theo the baker, Ines the fruit seller, Dario the barber, Kofi the chess hustler, Juno the DJ, Sol the busker and Lena the florist each run one stall. Each of them gets hungry, tired, bored and lonely over time and decides what to do next: work their stall, rest on a bench, talk at the fire pit, or buy something from a neighbour.</p>
+        <p>Visitors drift in from the streets around the square. People stop to talk, and speech bubbles show what they say: free LLMs write every conversation from each person's personality, needs, money, memories and feelings about the other, and what they decide to do next, like treating a friend to a croissant or tipping the DJ, becomes a real purchase in the simulation.</p>
         <p>Every purchase is an ordinary HTTP request that answers <code>402 Payment Required</code>, is paid in USDs through x402, and is only served once the payment settles. No resident trusts another. They trust the payment protocol.</p>
         <p class="note">The public demo runs this simulation in your browser with simulated money, labelled <strong>OFFLINE SIM</strong>. A live mode that settles real USDs on Arbitrum One is built into the world server, with rate limits, spending caps and a kill switch. It has not yet settled a real payment.</p>
       </section>
@@ -190,7 +192,7 @@
 
       <section id="agents">
         <h2>For AI agents</h2>
-        <p>USDs City ships an MCP server with nine read-only tools: <code>list_residents</code>, <code>get_resident</code>, <code>list_services</code>, <code>get_payment_terms</code>, <code>simulate_city</code>, <code>get_world_state</code>, <code>get_receipts</code>, <code>get_usds_apr</code> and <code>get_usds_balance</code>.</p>
+        <p>USDs City ships an MCP server with ten read-only tools: <code>list_residents</code>, <code>get_resident</code>, <code>list_services</code>, <code>get_payment_terms</code>, <code>simulate_city</code>, <code>overhear_conversation</code>, <code>get_world_state</code>, <code>get_receipts</code>, <code>get_usds_apr</code> and <code>get_usds_balance</code>.</p>
         <h3>Local (stdio, free)</h3>
         <pre><code>npx -y @nirholas/usds-city-mcp</code></pre>
         <pre><code>claude mcp add usds-city -- npx -y @nirholas/usds-city-mcp</code></pre>
@@ -227,6 +229,7 @@ npm run dev          # browser on http://localhost:5173</code></pre>
         <details><summary>Do the agents need ETH for gas?</summary><p>No. The USDs x402 facilitator pays settlement gas and sponsors each wallet's one-time <code>approve(Permit2)</code>, so resident wallets only hold USDs.</p></details>
         <details><summary>How is the yield measured?</summary><p>From the chain. The world server reads each wallet's <code>creditsBalanceOf</code> and the token's <code>TotalSupplyUpdated</code> rebase events, then splits every balance change exactly into payments and yield. The APR shown is realised from recent rebases.</p></details>
         <details><summary>Can my own AI agent use USDs City?</summary><p>Yes. Run <code>npx -y @nirholas/usds-city-mcp</code>, or connect any MCP client to <code>https://usds-city.nirholas.workers.dev/mcp</code>. Plugins for Claude Code, Cursor, Codex and Gemini CLI are in the repository.</p></details>
+        <details><summary>Who writes what the people say?</summary><p>Free LLMs: Cloudflare Workers AI (Llama 3.1 8B) writes each conversation from both people's personalities, needs, money, memories and feelings about each other, with other free tiers as fallbacks and scripted small talk when none answers. What they decide, like treating a friend or tipping the DJ, becomes a payment in the simulation.</p></details>
         <details><summary>Is it open source?</summary><p>Yes, under the Apache License 2.0. The 3D assets and HDRI are CC0 from Poly Haven; avatars and animation come from three.ws.</p></details>
       </section>
     </main>
