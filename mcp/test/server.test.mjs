@@ -32,7 +32,7 @@ function client() {
 }
 
 test('bundled simulation is in sync with ../shared', () => {
-	for (const f of ['world.js', 'sim.js']) assert.equal(readFileSync(here(`../shared/${f}`), 'utf8'), readFileSync(here(`../../shared/${f}`), 'utf8'), `run npm run sync: mcp/shared/${f} drifted`);
+	for (const f of ['world.js', 'sim.js', 'smalltalk.js', 'brain-client.js']) assert.equal(readFileSync(here(`../shared/${f}`), 'utf8'), readFileSync(here(`../../shared/${f}`), 'utf8'), `run npm run sync: mcp/shared/${f} drifted`);
 });
 
 test('stdio MCP: handshake, tools, resources, prompts', async (t) => {
@@ -43,7 +43,7 @@ test('stdio MCP: handshake, tools, resources, prompts', async (t) => {
 	assert.ok(init.result.instructions.includes('x402'));
 
 	const { result: { tools } } = await c.call('tools/list', {});
-	assert.deepEqual(tools.map((t) => t.name).sort(), ['get_payment_terms', 'get_receipts', 'get_resident', 'get_usds_apr', 'get_usds_balance', 'get_world_state', 'list_residents', 'list_services', 'simulate_city']);
+	assert.deepEqual(tools.map((t) => t.name).sort(), ['get_payment_terms', 'get_receipts', 'get_resident', 'get_usds_apr', 'get_usds_balance', 'get_world_state', 'list_residents', 'list_services', 'overhear_conversation', 'simulate_city']);
 	for (const t of tools) assert.ok(t.annotations?.readOnlyHint, `${t.name} is read-only`);
 
 	const res = await c.call('tools/call', { name: 'list_residents', arguments: {} });

@@ -10,6 +10,9 @@
     "server.mjs",
     "definition.mjs",
     "city.mjs",
+    "brain.mjs",
+    "shared/smalltalk.js",
+    "shared/brain-client.js",
     "shared/world.js",
     "shared/sim.js",
     "README.md",
@@ -17,7 +20,7 @@
   ],
   "scripts": {
     "start": "node server.mjs",
-    "sync": "cp ../shared/world.js ../shared/sim.js shared/",
+    "sync": "cp ../shared/world.js ../shared/sim.js ../shared/smalltalk.js ../shared/brain-client.js shared/",
     "test": "node --test test/",
     "well-known": "node well-known.mjs",
     "dev": "wrangler dev",

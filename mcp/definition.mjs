@@ -6,8 +6,12 @@
 import { defineServer } from '@nirholas/agent-api-kit';
 import pkg from './package.json' with { type: 'json' };
 import {
-	REPO, SITE, USDS, findResident, listResidents, useEnv, listServices, paymentTerms, residentInfo, simulate, usdsApr, usdsBalance, worldDocument, worldReceipts, worldState,
+	REPO, SITE, USDS, UserError, findResident, listResidents, useEnv, listServices, paymentTerms, residentInfo, simulate, usdsApr, usdsBalance, worldDocument, worldReceipts, worldState,
 } from './city.mjs';
+import { converse as brainConverse, parseRequest } from './brain.mjs';
+import { smalltalk } from './shared/smalltalk.js';
+import { BRAIN_URL, PERSONAS } from './shared/brain-client.js';
+import { AGENTS, NEEDS } from './shared/world.js';
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true };
 const serverArg = {
@@ -127,6 +131,53 @@ const tools = [
 		},
 	},
 	{
+		name: 'overhear_conversation',
+		title: 'Overhear a conversation',
+		description:
+			'Make two USDs City residents talk and return what they say: a short, in-character conversation written by a free LLM (Cloudflare Workers AI, Llama 3.1 8B), with each person\'s private thought, how they now feel about each other, and anything they decide to do (treat the other, tip, dance...). Falls back to scripted small talk when no LLM answers. Fiction from the simulation: nothing is paid.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				a: { ...residentArg, description: 'First resident (speaks first): id, name, role or stall.' },
+				b: { ...residentArg, description: 'Second resident.' },
+				place: { type: 'string', maxLength: 80, default: 'by the fire pit', description: 'Where on the square they meet.' },
+				time: { type: 'string', maxLength: 5, default: '22:30', description: 'Clock time, HH:MM.' },
+				opener: { type: 'string', maxLength: 100, description: 'Optional: what the first resident brings up.' },
+			},
+			required: ['a', 'b'],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+		async handler({ a, b, place, time, opener }, ctx) {
+			const da = findResident(a);
+			const db = findResident(b);
+			if (da.id === db.id) throw new UserError('Pick two different residents.');
+			const person = (d, seed) => ({
+				id: d.id, name: d.name, role: d.role, persona: PERSONAS[d.id] || '',
+				needs: Object.fromEntries(NEEDS.map((n, i) => [n, 35 + ((seed * 37 + i * 23) % 60)])),
+			});
+			const body = { a: person(da, 1), b: person(db, 2), place, time, opener, affinity: 0, nearby: AGENTS.filter((x) => x.id !== da.id && x.id !== db.id).slice(0, 4).map((x) => x.name) };
+			const req = parseRequest(body);
+			let conv = null;
+			if (ctx?.env?.AI) {
+				const out = await brainConverse(ctx.env, req);
+				if (!out.error) conv = out;
+			} else {
+				try {
+					const res = await fetch(`${process.env.USDS_CITY_BRAIN_URL || BRAIN_URL}/converse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req), signal: AbortSignal.timeout(20000) });
+					if (res.ok) conv = await res.json();
+				} catch {}
+			}
+			if (!conv?.lines?.length) conv = smalltalk(req);
+			const name = (id) => (id === da.id ? da.name : id === db.id ? db.name : id);
+			const data = { a: da.id, b: db.id, place, time, topic: conv.topic, lines: conv.lines, thoughts: conv.thoughts || {}, affinity: conv.affinity ?? 0, intents: conv.intents || [], source: conv.source || 'llm', simulated: true };
+			return {
+				data,
+				text: `${da.name} and ${db.name}, ${place} at ${time} (${data.topic}):\n\n${conv.lines.map((l) => `${name(l.speaker)}: ${l.text}`).join('\n')}${Object.keys(data.thoughts).length ? `\n\nThoughts: ${Object.entries(data.thoughts).map(([id, t]) => `${name(id)}: "${t}"`).join(' ')}` : ''}${data.intents.length ? `\nNext: ${data.intents.map((i) => `${name(i.who)} ${i.do}${i.target ? ` ${name(i.target)}` : ''}${i.item ? ` (${i.item})` : ''}`).join(', ')}` : ''}\n\nWritten by ${data.source}.`,
+			};
+		},
+	},
+	{
 		name: 'get_world_state',
 		title: 'Live world state',
 		description: 'Read a running USDs City world server: its mode (live, sim), the realised USDs APR, the payment governor (why the next payment waits), each resident\'s wallet address, balance and on-chain yield, and recent receipts.',
@@ -185,6 +236,7 @@ USDs City (${SITE}) is a photoreal three.js city square where eight AI residents
 
 - Learn the world: list_residents, list_services, get_resident.
 - See the economy run: simulate_city (simulated money, deterministic per seed).
+- Hear the residents talk: overhear_conversation (free LLM dialogue in character, with thoughts and intents).
 - Pay a resident yourself: get_payment_terms, then any x402 client with USDs allowlisted.
 - Watch a running world server: get_world_state, get_receipts (pass server or set USDS_CITY_SERVER).
 - Chain data: get_usds_apr (realised yield), get_usds_balance.
