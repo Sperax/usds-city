@@ -23,6 +23,7 @@ import { THREE_WS } from '../shared/world.js';
 /** Semantic animation names from the sim → three.ws clip names (male / female gait). */
 const CLIPS = {
   walk: { m: 'walk', f: 'av-walk-feminine' },
+  run: { m: 'jog', f: 'jog' },
   idle: { m: 'av-idle-male', f: 'av-idle-female' },
   work: { m: 'av-idle-breath', f: 'av-idle-breath' },
   serve: { m: 'xbot-agree', f: 'xbot-agree' },
@@ -47,7 +48,7 @@ const CLIPS = {
   phone: { m: 'av-call-me', f: 'av-call-me' },
   sigh: { m: 'xbot-sad-pose', f: 'xbot-sad-pose' },
 };
-const IN_PLACE = new Set(['walk', 'av-walk-feminine']);
+const IN_PLACE = new Set(['walk', 'av-walk-feminine', 'jog']);
 
 const gltf = new GLTFLoader()
   .setMeshoptDecoder(MeshoptDecoder)
@@ -64,7 +65,9 @@ function loadAvatar(slug, renderer) {
       gltf.setKTX2Loader(new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/').detectSupport(renderer));
       gltf.ktx2 = true;
     }
-    avatarCache.set(slug, gltf.loadAsync(`${THREE_WS}/avatars/${slug}.glb`).then((g) => g.scene));
+    // A three.ws avatar slug, or the full URL of any GLB (e.g. one from the three.ws gallery).
+    const url = /^https?:\/\//.test(slug) ? slug : `${THREE_WS}/avatars/${slug}.glb`;
+    avatarCache.set(slug, gltf.loadAsync(url).then((g) => g.scene));
   }
   return avatarCache.get(slug);
 }
@@ -192,6 +195,9 @@ export class Resident {
     this.holder.add(model);
     this.height = look.height || (this.info.gait === 'f' ? 1.68 : 1.8);
     normalizeHeight(this.holder, this.height);
+    // Hidden until its first clip plays, so nobody shows up in a T-pose.
+    model.visible = false;
+    this.revealTimer = setTimeout(() => (model.visible = true), 8000);
     this.group.add(this.holder);
     this.model = model;
     this.mixer = new THREE.AnimationMixer(model);
@@ -240,9 +246,14 @@ export class Resident {
       return;
     }
     if (this.anim !== semantic || action === this.current) return;
-    action.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    action.reset().setEffectiveWeight(1).fadeIn(this.current ? fade : 0).play();
     if (this.current) this.current.fadeOut(fade);
     this.current = action;
+    if (!this.model.visible) {
+      clearTimeout(this.revealTimer);
+      this.mixer.update(0);
+      this.model.visible = true;
+    }
   }
 
   /** Apply one server snapshot of this resident. */
