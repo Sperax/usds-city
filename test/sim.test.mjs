@@ -24,3 +24,52 @@ test('residents buy from each other, free time fills the gaps, nobody wedges', a
   assert.equal(fails, 0);
   assert.ok(Math.abs(total - 40) < 1e-9, 'closed loop conserves USDs');
 });
+
+test('visitors walk in, queue, pay on their own rail, and leave', async () => {
+  let lastPay = -1e9, now = 0, spent = 0;
+  const sim = new CitySim({
+    seed: 11,
+    canPay: (a, price, phase) => (phase === 'counter' && now - lastPay < 25 ? { ok: false, reason: 'rail cooling down' } : a.balance >= price ? { ok: true } : { ok: false, reason: 'low balance' }),
+    pay: async (buyer, seller, svc) => { lastPay = now; buyer.balance -= Number(svc.price); seller.balance += Number(svc.price); return { tx: null }; },
+    visitors: {
+      count: 12,
+      budget: () => 1,
+      canPay: (v, price) => (v.balance >= price ? { ok: true } : { ok: false, reason: 'low balance' }),
+      pay: async (v, seller, svc) => { v.balance -= Number(svc.price); seller.balance += Number(svc.price); spent += Number(svc.price); return { tx: null }; },
+    },
+  });
+  for (const a of sim.agents) a.balance = 5;
+  const seen = new Set();
+  let residentPays = 0, visitorPays = 0, fails = 0, maxLine = 0;
+  const dt = 0.25, hours = 1;
+  for (let i = 0; i < (hours * 3600) / dt; i++) {
+    now += dt; sim.tick(dt); await Promise.resolve(); await Promise.resolve();
+    for (const e of sim.drainEvents()) {
+      if (e.type === 'pay:ok') e.visitor ? visitorPays++ : residentPays++;
+      if (e.type === 'pay:fail') fails++;
+      if (e.visitor) seen.add(e.buyerName);
+    }
+    for (const l of Object.values(sim.lines)) maxLine = Math.max(maxLine, l.length);
+    for (const v of sim.visitors) {
+      if (v.active && v.state === 'queue') assert.ok(v.queueTime < 200, `${v.id} stuck in line`);
+      if (v.active) assert.ok(v.balance >= -1e-9, `${v.id} overspent`);
+    }
+  }
+  const spawned = sim.visitors.reduce((s, v) => s + v.gen, 0);
+  const residents = sim.agents.reduce((s, a) => s + a.balance, 0);
+  const snap = sim.snapshot();
+  console.log({ residentPays, visitorPays, spawned, maxLine, names: seen.size, onScreen: snap.visitors.length, residents: residents.toFixed(2) });
+  assert.equal(fails, 0);
+  assert.ok(visitorPays > 60, 'visitors keep the stalls busy');
+  assert.ok(residentPays > 15, 'residents still trade among themselves');
+  assert.ok(spawned > 20, 'visitors come and go');
+  assert.ok(maxLine <= 3, 'lines stay short');
+  assert.ok(Math.abs(residents - (40 + spent)) < 1e-6, 'residents hold exactly their start plus what visitors spent');
+  assert.ok(snap.visitors.every((v) => Number.isFinite(v.x) && Math.hypot(v.x, v.z) < 18.5));
+});
+
+test('no visitors unless the host gives them a rail', () => {
+  const sim = new CitySim({ canPay: () => ({ ok: true }), pay: async () => ({}) });
+  assert.equal(sim.visitors.length, 0);
+  assert.equal('visitors' in sim.snapshot(), false);
+});

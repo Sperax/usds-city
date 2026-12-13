@@ -122,3 +122,49 @@ export function servicePoint(stall, offset = 1.45) {
 export function workPoint(stall) {
   return { x: stall.x - Math.sin(stall.face) * 1.0, z: stall.z - Math.cos(stall.face) * 1.0 };
 }
+
+/**
+ * Visitors: passers-by who walk in from the streets around the square, shop at
+ * a few stalls, and leave. They bring outside money into the square, so the
+ * residents' takings grow. A host turns them on with its own payment rail;
+ * they are off unless it does.
+ */
+export const VISITOR_NAMES = [
+  'Ava', 'Ben', 'Chloe', 'Dev', 'Elif', 'Femi', 'Greta', 'Hugo', 'Isla', 'Jonas', 'Kaya', 'Luca', 'Mina', 'Nils',
+  'Omar', 'Pia', 'Quinn', 'Rosa', 'Sami', 'Tara', 'Umi', 'Vik', 'Wren', 'Xavi', 'Yara', 'Zane', 'Noor', 'Ike',
+];
+
+/** Where visitors appear and leave: just outside the walkable square, away from the opening camera. */
+export const GATES = [
+  [-17, -3], [17, -3], [-12, -12.5], [12, -12.5], [0, -17], [-15.5, 7], [15.5, 7], [-6, -16], [6, -16],
+];
+
+const TOPS = ['#2d4a6b', '#7b2e2e', '#3f5e3a', '#c7b8a0', '#1f1f24', '#8a5a2b', '#5b3a6e', '#d9d4c7', '#2f6f73', '#a3423a', '#46505e', '#b08d3c'];
+const BOTTOMS = ['#22252c', '#3b4252', '#5c4b3b', '#6b6f78', '#1a1a1d', '#2e3a4f', '#8c8577', '#403a33'];
+const SHOES = ['#f0ece4', '#1c1c1c', '#5a4030', '#8b8b8b', '#2a2f3a'];
+const HAIR = ['#14110f', '#3b2a20', '#5a4632', '#8a6a46', '#c9b48a', '#6e3420', '#2a2522', '#9a9690'];
+const VISITOR_AVATARS = [['realistic-female', 'f'], ['realistic-male', 'm'], ['default', 'm']];
+
+/**
+ * A visitor's look from their slot and seed. The avatar body is fixed per slot
+ * so a browser can restyle the same model for each new visitor; clothes, hair,
+ * height and name change every time someone new walks in.
+ */
+export function visitorLook(slot, seed) {
+  const [avatar, gait] = VISITOR_AVATARS[slot % VISITOR_AVATARS.length];
+  let s = seed >>> 0;
+  const pick = (list) => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0;
+    return list[s % list.length];
+  };
+  return {
+    avatar,
+    gait,
+    name: pick(VISITOR_NAMES),
+    look: {
+      top: pick(TOPS), bottom: pick(BOTTOMS), shoes: pick(SHOES), hair: pick(HAIR),
+      height: (gait === 'f' ? 1.58 : 1.7) + (pick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) / 100),
+      glasses: false,
+    },
+  };
+}

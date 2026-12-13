@@ -8,15 +8,26 @@
  * talk at the fire pit, watch the DJ, wander) and pick the best. Buying means
  * walking to the stall, waiting for its owner, and paying through the `pay`
  * hook the host supplies; the service only happens once payment settles.
+ *
+ * Each stall keeps a line. Optionally, visitors walk in from the streets,
+ * join those lines, pay through their own rail (the host's `visitors.pay`),
+ * and walk off again. Without a `visitors` option there are none.
  */
 import {
-  AGENTS, BENCHES, FIRE_PIT, NEEDS, NEED_DECAY, SIM_SECONDS_PER_HOUR, STALLS, WALK_RADIUS, WANDER,
-  agentById, servicePoint, stallById, workPoint,
+  AGENTS, BENCHES, FIRE_PIT, GATES, NEEDS, NEED_DECAY, SIM_SECONDS_PER_HOUR, STALLS, WALK_RADIUS, WANDER,
+  agentById, servicePoint, stallById, visitorLook, workPoint,
 } from './world.js';
 
 const WALK_SPEED = 1.25;
 const ARRIVE = 0.12;
 const QUEUE_PATIENCE = 170;
+const VISITOR_PATIENCE = 75;
+/** People a stall's line holds, not counting whoever is being served. */
+const MAX_LINE = 3;
+const COUNTER = 1.45;
+const LINE_GAP = 0.8;
+/** How much visitors favour each stall when they write their shopping list. */
+const VISITOR_TASTE = { coffee: 3, bakery: 3, fruit: 2, florist: 2, busker: 1.5, dj: 1.5, barber: 1, chess: 1 };
 
 /** Small seeded RNG so a world can be replayed from its seed. */
 function mulberry32(seed) {
@@ -48,8 +59,13 @@ export class CitySim {
    *   'plan' checks balance and caps; 'counter' also checks the payment-rate governor.
    * @param {number} [opts.seed]
    * @param {number} [opts.startHour]
+   * @param {object} [opts.visitors] passers-by with their own payment rail; omitted means none.
+   * @param {number} opts.visitors.count how many can be in the square at once
+   * @param {(visitor, price: number, phase) => {ok: boolean, reason?: string}} opts.visitors.canPay
+   * @param {(visitor, seller, service) => Promise<{tx: string}>} opts.visitors.pay
+   * @param {() => number} [opts.visitors.budget] USDs a new visitor arrives with
    */
-  constructor({ pay, canPay, seed = 402, startHour = 17.5 }) {
+  constructor({ pay, canPay, seed = 402, startHour = 17.5, visitors = null }) {
     this.pay = pay;
     this.canPay = canPay;
     this.rand = mulberry32(seed);
@@ -79,6 +95,24 @@ export class CitySim {
       };
     });
     this.byId = Object.fromEntries(this.agents.map((a) => [a.id, a]));
+    this.owners = Object.fromEntries(this.agents.map((a) => [a.def.stall, a]));
+    this.lines = Object.fromEntries(STALLS.map((s) => [s.id, []]));
+    this.visitorRail = visitors;
+    this.visitors = [];
+    this.people = this.agents;
+    if (visitors?.count > 0) {
+      for (let slot = 0; slot < visitors.count; slot++) {
+        const v = { slot, id: `v${slot}`, visitor: true, active: false, gen: 0, respawn: 2 + this.rand() * 40, needs: {}, balance: 0 };
+        this.visitors.push(v);
+        // Half the crowd is already about when the square opens.
+        if (slot % 2 === 0) this.spawnVisitor(v, true);
+      }
+      this.refreshPeople();
+    }
+  }
+
+  refreshPeople() {
+    this.people = this.visitors.length ? [...this.agents, ...this.visitors.filter((v) => v.active)] : this.agents;
   }
 
   get hour() {
@@ -107,6 +141,14 @@ export class CitySim {
       for (const n of NEEDS) a.needs[n] = clamp(a.needs[n] - NEED_DECAY[n] * hourDt, 0, 100);
       this.step(a, dt);
     }
+    if (!this.visitors.length) return;
+    for (const v of this.visitors) {
+      if (v.active) this.step(v, dt);
+      else if ((v.respawn -= dt) <= 0) {
+        this.spawnVisitor(v, false);
+        this.refreshPeople();
+      }
+    }
   }
 
   // ── State machine ─────────────────────────────────────────────
@@ -114,7 +156,7 @@ export class CitySim {
   step(a, dt) {
     switch (a.state) {
       case 'decide':
-        return this.decide(a);
+        return a.visitor ? this.visitorNext(a) : this.decide(a);
       case 'walk':
         return this.walk(a, dt);
       case 'work':
@@ -134,9 +176,9 @@ export class CitySim {
     }
   }
 
-  goTo(a, point, plan, act) {
+  goTo(a, point, plan, act, offstage = false) {
     const r = Math.hypot(point.x, point.z);
-    const k = r > WALK_RADIUS - 0.5 ? (WALK_RADIUS - 0.5) / r : 1;
+    const k = !offstage && r > WALK_RADIUS - 0.5 ? (WALK_RADIUS - 0.5) / r : 1;
     a.target = { x: point.x * k, z: point.z * k };
     a.walkTime = 0;
     a.plan = plan;
@@ -180,7 +222,7 @@ export class CitySim {
         vz += (oz / od) * w * 2.2 + (ox / od) * w * 1.2;
       }
     }
-    for (const b of this.agents) {
+    for (const b of this.people) {
       if (b === a) continue;
       const bx = a.x - b.x;
       const bz = a.z - b.z;
@@ -195,7 +237,10 @@ export class CitySim {
     a.x += (vx / vl) * step;
     a.z += (vz / vl) * step;
     const r = Math.hypot(a.x, a.z);
-    if (r > WALK_RADIUS) {
+    if (a.offstage) {
+      // Visitors walk in from (and out to) the streets beyond the square.
+      if (r < WALK_RADIUS - 0.6 && !a.leaving) a.offstage = false;
+    } else if (r > WALK_RADIUS) {
       a.x *= WALK_RADIUS / r;
       a.z *= WALK_RADIUS / r;
     }
@@ -225,20 +270,23 @@ export class CitySim {
 
   // ── Work ──────────────────────────────────────────────────────
 
+  /** The stall's owner if they are at it and its line has room. */
   isOpen(stall) {
-    const owner = this.agents.find((x) => x.def.stall === stall.id);
-    return owner && owner.state === 'work' && !owner.customer ? owner : null;
+    const owner = this.owners[stall.id];
+    return owner && owner.state === 'work' && this.lines[stall.id].length < MAX_LINE ? owner : null;
   }
 
   work(a, dt) {
     const stall = stallById[a.def.stall];
     a.ry = turn(a.ry, stall.face, dt * 4);
     if (a.customer) return; // serving: the customer's flow drives the animations
+    const waiting = this.lines[stall.id].length;
     a.anim = stall.id === 'dj' ? 'dj' : stall.id === 'busker' ? 'play' : 'work';
-    a.act = `Running the ${stall.name}`;
+    a.act = waiting ? `Running the ${stall.name} (${waiting} in line)` : `Running the ${stall.name}`;
     a.workTime = (a.workTime || 0) + dt;
     // Every few seconds, ask whether something is worth more than staying open.
-    if (a.workTime > 20 && Math.floor(a.workTime / 6) !== Math.floor((a.workTime - dt) / 6)) {
+    // Nobody walks away from a line.
+    if (!waiting && a.workTime > 20 && Math.floor(a.workTime / 6) !== Math.floor((a.workTime - dt) / 6)) {
       if (this.bestOption(a).score > this.workValue(a) + 6) {
         a.workTime = 0;
         a.state = 'decide';
@@ -249,7 +297,7 @@ export class CitySim {
 
   /** How much a resident wants to be at their stall: more when money is short. */
   workValue(a) {
-    return 22 + (a.balance < 2 ? 18 : a.balance < 4 ? 8 : 0);
+    return 22 + (a.balance < 2 ? 18 : a.balance < 4 ? 8 : 0) + this.lines[a.def.stall].length * 14;
   }
 
   // ── Decisions ─────────────────────────────────────────────────
@@ -386,75 +434,216 @@ export class CitySim {
   buy(a, stall) {
     const owner = this.isOpen(stall);
     if (!owner) return this.wander(a);
-    owner.customer = a.id;
+    this.joinLine(a, stall, `Going to ${owner.def.name}'s ${stall.name} for a ${stall.service.label.toLowerCase()}`);
+  }
+
+  /** Take a place in a stall's line now, and walk to it. */
+  joinLine(a, stall, act) {
+    const line = this.lines[stall.id];
+    line.push(a);
     a.queueTime = 0;
     a.stall = stall.id;
-    this.goTo(a, servicePoint(stall), () => {
+    this.goTo(a, this.linePoint(stall, line.length - 1), () => {
       a.ry = stall.face + Math.PI;
       a.state = 'queue';
       a.anim = 'idle';
-    }, `Going to ${owner.def.name}'s ${stall.name} for a ${stall.service.label.toLowerCase()}`);
+    }, act);
   }
 
+  /** Where the i-th person waiting stands: behind the counter spot, out from the stall. */
+  linePoint(stall, i) {
+    return servicePoint(stall, COUNTER + (i + (this.owners[stall.id]?.customer ? 1 : 0)) * LINE_GAP);
+  }
+
+  /** Leave whatever line or counter this person is at. */
   release(a) {
     a.readyToPay = false;
     const stall = stallById[a.stall];
-    const owner = stall && this.agents.find((x) => x.def.stall === stall.id);
-    if (owner && owner.customer === a.id) {
-      owner.customer = null;
-      if (owner.state === 'work') owner.anim = 'work';
+    if (stall) {
+      const line = this.lines[stall.id];
+      const i = line.indexOf(a);
+      if (i >= 0) line.splice(i, 1);
+      const owner = this.owners[stall.id];
+      if (owner && owner.customer === a.id) {
+        owner.customer = null;
+        if (owner.state === 'work') owner.anim = 'work';
+      }
     }
     a.stall = null;
   }
 
+  gate(a, price, phase) {
+    return a.visitor ? this.visitorRail.canPay(a, price, phase) : this.canPay(a, price, phase);
+  }
+
   queue(a, dt) {
     const stall = stallById[a.stall];
-    const owner = this.agents.find((x) => x.def.stall === stall.id);
-    if (!owner || owner.customer !== a.id) {
+    const line = stall && this.lines[stall.id];
+    const idx = line ? line.indexOf(a) : -1;
+    if (idx < 0) {
       this.release(a);
       a.state = 'decide';
       return;
     }
+    const owner = this.owners[stall.id];
     a.queueTime += dt;
-    const price = Number(stall.service.price);
-    const gate = this.canPay(a, price, 'counter');
-    if (owner.state !== 'work' || !gate.ok) {
-      a.readyToPay = owner.state === 'work';
-      a.act = gate.ok ? `Waiting for ${owner.def.name}` : `Waiting to pay ${owner.def.name}: ${gate.reason}`;
-      owner.act = `${a.def.name} is waiting to pay`;
-      if (a.queueTime > QUEUE_PATIENCE) {
-        this.release(a);
-        this.wait(a, 'pause', 3, 'shrug', 'Gave up waiting');
+    const patience = a.visitor ? VISITOR_PATIENCE : QUEUE_PATIENCE;
+    const giveUp = () => {
+      this.release(a);
+      this.wait(a, 'pause', 3, 'shrug', 'Gave up waiting');
+    };
+
+    // Shuffle up as the line moves.
+    const spot = this.linePoint(stall, idx);
+    const d = dist(a, spot);
+    if (d > 0.06) {
+      const step = Math.min(WALK_SPEED * 0.8 * dt, d);
+      a.x += ((spot.x - a.x) / d) * step;
+      a.z += ((spot.z - a.z) / d) * step;
+      if (d > 0.3) {
+        a.anim = 'walk';
+        a.ry = turn(a.ry, yawTo(a, spot), dt * 6);
+        return;
       }
+    }
+    a.anim = 'idle';
+    a.ry = turn(a.ry, stall.face + Math.PI, dt * 5);
+
+    const price = Number(stall.service.price);
+    if (owner.state !== 'work' || owner.customer) {
+      a.readyToPay = false;
+      a.act = owner.state !== 'work' ? `Waiting for ${owner.def.name} to come back` : `In line at ${owner.def.name}'s ${stall.name}`;
+      if (a.queueTime > patience) giveUp();
       return;
     }
 
-    // One payment slot at a time goes to whoever has waited longest.
-    const ahead = this.agents.find((x) => x !== a && x.state === 'queue' && x.queueTime > a.queueTime && x.readyToPay);
-    a.readyToPay = true;
-    if (ahead) {
-      a.act = `Waiting to pay ${owner.def.name}: ${ahead.def.name} is paying first`;
+    // Whoever is first in line and able to pay goes next.
+    const before = line.slice(0, idx).find((x) => x.state === 'queue' && this.gate(x, Number(stall.service.price), 'counter').ok);
+    if (before) {
+      a.readyToPay = false;
+      a.act = `In line behind ${before.def.name}`;
+      if (a.queueTime > patience) giveUp();
       return;
     }
+
+    const gate = this.gate(a, price, 'counter');
+    if (!gate.ok) {
+      a.readyToPay = !a.visitor;
+      a.act = `Waiting to pay ${owner.def.name}: ${gate.reason}`;
+      if (a.queueTime > patience) giveUp();
+      return;
+    }
+
+    // One resident payment slot at a time goes to whoever has waited longest.
+    if (!a.visitor) {
+      const ahead = this.agents.find((x) => x !== a && x.state === 'queue' && x.queueTime > a.queueTime && x.readyToPay);
+      a.readyToPay = true;
+      if (ahead) {
+        a.act = `Waiting to pay ${owner.def.name}: ${ahead.def.name} is paying first`;
+        return;
+      }
+    }
     a.readyToPay = false;
+    line.splice(idx, 1);
+    owner.customer = a.id;
+    const counter = servicePoint(stall);
+    a.x = counter.x;
+    a.z = counter.z;
+    a.ry = stall.face + Math.PI;
     a.state = 'pay';
     a.anim = 'pay';
     a.act = `Paying ${owner.def.name} ${stall.service.price} USDs over x402`;
     owner.anim = 'serve';
     owner.act = `Waiting to be paid ${stall.service.price} USDs by ${a.def.name}`;
-    this.emit('pay:start', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price });
+    const who = a.visitor ? { visitor: true, buyerName: a.def.name } : {};
+    this.emit('pay:start', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, ...who });
 
-    this.pay(a, owner, stall.service).then(
+    const pay = a.visitor ? this.visitorRail.pay : this.pay;
+    pay(a, owner, stall.service).then(
       (receipt) => {
-        this.emit('pay:ok', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, ...receipt });
+        this.emit('pay:ok', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, ...who, ...receipt });
         this.serve(a, owner, stall);
       },
       (err) => {
-        this.emit('pay:fail', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, error: String(err?.message || err).slice(0, 200) });
+        this.emit('pay:fail', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, ...who, error: String(err?.message || err).slice(0, 200) });
         this.release(a);
         this.wait(a, 'pause', 4, 'shrug', 'Payment did not go through');
       },
     );
+  }
+
+  // ── Visitors ──────────────────────────────────────────────────
+
+  spawnVisitor(v, inSquare) {
+    v.gen++;
+    v.seed = Math.floor(this.rand() * 2 ** 31);
+    const look = visitorLook(v.slot, v.seed);
+    v.def = { id: v.id, name: look.name, role: 'Visitor', avatar: look.avatar, gait: look.gait, look: look.look };
+    v.active = true;
+    v.leaving = false;
+    v.needs = Object.fromEntries(NEEDS.map((n) => [n, 40 + this.rand() * 40]));
+    v.balance = this.visitorRail.budget ? this.visitorRail.budget() : 0.3 + this.rand() * 1.2;
+    v.partner = null;
+    v.stall = null;
+    v.plan = null;
+    v.onTick = null;
+    v.onDone = null;
+    if (inSquare) {
+      const [x, z] = WANDER[Math.floor(this.rand() * WANDER.length)];
+      v.x = x + this.rand() - 0.5;
+      v.z = z + this.rand() - 0.5;
+      v.offstage = false;
+    } else {
+      const [x, z] = GATES[Math.floor(this.rand() * GATES.length)];
+      v.x = x;
+      v.z = z;
+      v.offstage = true;
+    }
+    v.ry = yawTo(v, { x: 0, z: 0 });
+
+    // A short shopping list, weighted by taste, sometimes with a stop to watch a show or warm up.
+    const pool = STALLS.map((s) => s.id);
+    const todo = [];
+    for (let n = 1 + Math.floor(this.rand() * 3); n > 0 && pool.length; n--) {
+      const total = pool.reduce((t, id) => t + VISITOR_TASTE[id], 0);
+      let r = this.rand() * total;
+      const i = pool.findIndex((id) => (r -= VISITOR_TASTE[id]) <= 0);
+      todo.push(pool.splice(i < 0 ? 0 : i, 1)[0]);
+    }
+    if (this.rand() < 0.35) todo.splice(Math.floor(this.rand() * (todo.length + 1)), 0, this.rand() < 0.5 ? 'fire' : 'show');
+    v.todo = todo;
+    v.anim = 'idle';
+    v.act = 'Arriving';
+    v.state = 'decide';
+  }
+
+  visitorNext(v) {
+    while (v.todo.length) {
+      const item = v.todo.shift();
+      if (item === 'fire') return this.firePit(v);
+      if (item === 'show') {
+        const show = ['dj', 'busker'].map((id) => stallById[id]).find((s) => this.owners[s.id]?.state === 'work');
+        if (show) return this.watch(v, show);
+        continue;
+      }
+      const stall = stallById[item];
+      if (!this.visitorRail.canPay(v, Number(stall.service.price), 'plan').ok) continue;
+      if (this.lines[stall.id].length >= MAX_LINE) continue;
+      return this.joinLine(v, stall, `Heading to ${this.owners[stall.id].def.name}'s ${stall.name} for a ${stall.service.label.toLowerCase()}`);
+    }
+    // Done shopping: out by the nearest street.
+    const gate = GATES.map(([x, z]) => ({ x, z })).sort((p, q) => dist(v, p) - dist(v, q))[Math.floor(this.rand() * 2)];
+    v.leaving = true;
+    v.offstage = true;
+    this.goTo(v, gate, () => this.despawn(v), 'Heading home', true);
+  }
+
+  despawn(v) {
+    this.release(v);
+    v.active = false;
+    v.state = 'gone';
+    v.respawn = 3 + this.rand() * 14;
+    this.refreshPeople();
   }
 
   serve(a, owner, stall) {
@@ -487,6 +676,11 @@ export class CitySim {
       a.ry = yawTo(a, stall);
       this.wait(a, 'use', svc.seconds, 'dance', `Dancing to ${owner.def.name}'s set`, null, () => { apply(); finish(); });
       return;
+    }
+    if (svc.use === 'gift' && a.visitor) {
+      finish();
+      apply();
+      return this.wait(a, 'pause', 3, 'cheer', 'Bought a bouquet');
     }
     if (svc.use === 'gift') {
       finish();
@@ -528,6 +722,20 @@ export class CitySim {
         state: a.state,
         needs: Object.fromEntries(NEEDS.map((n) => [n, Math.round(a.needs[n])])),
       })),
+      ...(this.visitors.length && {
+        visitors: this.visitors.filter((v) => v.active).map((v) => ({
+          id: v.id,
+          slot: v.slot,
+          seed: v.seed,
+          name: v.def.name,
+          x: Math.round(v.x * 100) / 100,
+          z: Math.round(v.z * 100) / 100,
+          ry: Math.round(v.ry * 100) / 100,
+          anim: v.anim,
+          act: v.act,
+          state: v.state,
+        })),
+      }),
     };
   }
 }
