@@ -45,8 +45,8 @@ export class Bubbles {
   constructor(lookup) {
     injectStyles();
     this.lookup = lookup;
-    this.slots = new Map(); // id → { obj, el, until, typing }
-    this.queue = []; // { at, id, text, emote, hold }
+    this.slots = new Map(); // id → { obj, el, until, typing, who }
+    this.queue = []; // { at, id, who, text, emote, hold }
     this.t = 0;
     this.maxVisible = 10;
   }
@@ -67,9 +67,19 @@ export class Bubbles {
     return s;
   }
 
+  /**
+   * Who currently wears this id. A visitor slot keeps its id and avatar for every new
+   * arrival but gets a fresh info object (see Person.restyle), so identity changes
+   * when the person does.
+   */
+  who(id) {
+    return this.lookup(id)?.info ?? null;
+  }
+
   show(id, html, seconds, cls = '') {
     const s = this.slot(id);
     if (!s) return;
+    s.who = this.who(id);
     s.el.className = `bubble ${cls}`;
     s.el.innerHTML = html;
     s.until = this.t + seconds;
@@ -101,7 +111,7 @@ export class Bubbles {
     }
     for (const line of talk.lines || []) {
       const hold = lineSeconds(line.text);
-      this.queue.push({ at, id: line.speaker, text: line.text, emote: line.emote, hold });
+      this.queue.push({ at, id: line.speaker, who: this.who(line.speaker), text: line.text, emote: line.emote, hold });
       at += hold + 0.25;
     }
     return at - start;
@@ -118,11 +128,13 @@ export class Bubbles {
       const q = this.queue[i];
       if (q.at <= this.t) {
         this.queue.splice(i, 1);
+        // The speaker left and someone new took their slot: their lines go with them.
+        if (q.who && this.who(q.id) !== q.who) continue;
         this.show(q.id, esc(q.text), q.hold);
         this.onLine?.(q);
       } else i++;
     }
-    for (const [id, s] of this.slots) if (s.until && s.until <= this.t) this.hide(id);
+    for (const [id, s] of this.slots) if (s.until && (s.until <= this.t || (s.who && this.who(id) !== s.who))) this.hide(id);
   }
 
   clear(id) {
