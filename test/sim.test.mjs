@@ -107,3 +107,55 @@ test('converse hook: chats carry the lines, failures stay silent', async () => {
   assert.ok(d.timer >= 3, "the chat lasts long enough to say the lines");
   assert.equal(d.script.steps.length, 2);
 });
+
+test('the player walks in, buys, and gives orders that respect the rails', async () => {
+  let now = 0;
+  const wallet = { canPay: (p, price) => (p.balance >= price ? { ok: true } : { ok: false, reason: 'empty' }), pay: async (p, seller, svc) => { p.balance -= Number(svc.price); seller.balance += Number(svc.price); return { tx: null }; } };
+  const sim = new CitySim({
+    seed: 3,
+    tips: true,
+    canPay: (a, price) => (a.balance >= price ? { ok: true } : { ok: false, reason: 'low' }),
+    pay: wallet.pay,
+    visitors: { count: 4, budget: () => 1, ...wallet },
+  });
+  for (const a of sim.agents) a.balance = 5;
+  const events = [];
+  const run = async (secs) => { for (let i = 0; i < secs * 4; i++) { now += 0.25; sim.tick(0.25); await Promise.resolve(); await Promise.resolve(); events.push(...sim.drainEvents()); } };
+  assert.equal(sim.command('mara', 'come').ok, false, 'no orders before stepping in');
+  sim.setPlayer({ x: 0, z: 4, name: 'Tester', balance: 2 }, wallet);
+  assert.ok(sim.people.includes(sim.player));
+
+  // Follow: Mara keeps up as the player walks.
+  await run(1);
+  const mara = sim.byId.mara;
+  const r = sim.command('mara', 'follow');
+  assert.ok(r.ok || /paying|serving|served/.test(r.reason), r.reason);
+  if (r.ok) {
+    for (let i = 0; i < 40; i++) { sim.setPlayer({ x: -2 + i * 0.1, z: 4 }); await run(0.5); }
+    assert.ok(Math.hypot(mara.x - sim.player.x, mara.z - sim.player.z) < 3, 'follower kept up');
+  }
+
+  // Buying: walk to the espresso cart once Mara is back at work.
+  sim.command('mara', 'work');
+  await run(40);
+  const sp = (await import('../shared/world.js')).servicePoint((await import('../shared/world.js')).stallById.coffee);
+  sim.setPlayer({ x: sp.x, z: sp.z });
+  let bought = { ok: false };
+  for (let i = 0; i < 60 && !bought.ok; i++) { bought = sim.playerBuy('coffee'); if (!bought.ok) await run(1); }
+  assert.ok(bought.ok, bought.reason);
+  await run(5);
+  assert.ok(events.some((e) => e.type === 'pay:ok' && e.buyer === 'you' && e.player));
+  assert.ok(Math.abs(sim.player.balance - 1.95) < 1e-9);
+
+  // Orders that would overspend are refused; bad orders explain themselves.
+  assert.equal(sim.command('theo', 'buy', 'bakery').ok, false);
+  assert.equal(sim.command('nobody', 'come').ok, false);
+  const treat = sim.command('kofi', 'treat', 'fruit');
+  assert.ok(treat.ok || treat.reason);
+  await run(90);
+  if (treat.ok) assert.ok(events.some((e) => e.type === 'treat' && e.to === 'you'), 'Kofi brought the fruit over');
+  assert.ok(events.some((e) => e.type === 'command'));
+  assert.equal(events.filter((e) => e.type === 'pay:fail').length, 0);
+  sim.setPlayer(null);
+  assert.equal(sim.player, null);
+});

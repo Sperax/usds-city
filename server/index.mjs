@@ -25,6 +25,7 @@ import { createPublicClient, fallback, formatEther, http, parseEther } from 'vie
 import { privateKeyToAccount } from 'viem/accounts';
 import { arbitrum } from 'viem/chains';
 import { CitySim } from '../shared/sim.js';
+import { createBrain } from '../shared/brain-client.js';
 import { AGENTS, stallById } from '../shared/world.js';
 import { accountYield, fromAtomic, readApr, readCreditsState, readNetFlow, toAtomic } from './usds.mjs';
 import { makeBuyers, mountSellers, payOverX402 } from './x402.mjs';
@@ -240,9 +241,15 @@ async function visitorPay(visitor, seller, service) {
   return { tx: null };
 }
 
+// Conversations only: the brain never moves money. BRAIN_URL=off keeps talk scripted.
+const brain = createBrain(env.BRAIN_URL === 'off' ? { url: null } : env.BRAIN_URL ? { url: env.BRAIN_URL } : {});
+
 const sim = new CitySim({
   pay,
   canPay,
+  converse: brain.converse,
+  // Tips are simulated payments; live mode has no x402 route for them.
+  tips: MODE === 'sim',
   seed: Number(env.SEED || Date.now() % 1e9),
   visitors: VISITORS > 0 && {
     count: VISITORS,

@@ -170,10 +170,10 @@ export class Hud {
     const key = `${e.buyer}:${e.seller}`;
     if (e.type === 'pay:start') {
       const svc = this.state?.agents.find((a) => a.id === e.seller)?.service;
-      feed.prepend(this.feedRow({ ...e, label: svc?.label }, key));
+      feed.prepend(this.feedRow({ ...e, label: e.label || svc?.label }, key));
     } else if (e.type === 'pay:ok' || e.type === 'pay:fail') {
       const svc = this.state?.agents.find((a) => a.id === e.seller)?.service;
-      const row = this.feedRow({ ...e, label: svc?.label, ok: e.type === 'pay:ok' });
+      const row = this.feedRow({ ...e, label: e.label || svc?.label, ok: e.type === 'pay:ok' });
       const old = feed.querySelector(`li[data-key="${key}"]`);
       if (old) old.replaceWith(row);
       else feed.prepend(row);

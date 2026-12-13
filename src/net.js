@@ -6,6 +6,7 @@
  * payment is simulated, and the HUD says so.
  */
 import { CitySim } from '../shared/sim.js';
+import { createBrain } from '../shared/brain-client.js';
 import { AGENTS, stallById } from '../shared/world.js';
 
 const params = new URLSearchParams(location.search);
@@ -84,8 +85,12 @@ function startOffline(handlers) {
     receipts: receipts.slice(-40),
   });
 
+  // Conversations come from the brain (free LLMs, scripted fallback); ?brain=off keeps it scripted.
+  const brain = createBrain(params.get('brain') === 'off' ? { url: null } : {});
   const sim = new CitySim({
     seed: Math.floor(Math.random() * 1e9),
+    converse: brain.converse,
+    tips: true,
     canPay: (a, price, phase) => {
       if (a.balance < price) return { ok: false, reason: 'not enough USDs' };
       if (phase !== 'counter') return { ok: true };
@@ -125,6 +130,23 @@ function startOffline(handlers) {
     },
   });
   for (const a of AGENTS) sim.setBalance(a.id, START);
+
+  // The viewer's own wallet when they step into the square: simulated, like everything offline.
+  const playerRail = {
+    canPay: (p, price) => (p.balance >= price ? { ok: true } : { ok: false, reason: 'Your wallet is empty' }),
+    pay: async (p, seller, svc) => {
+      await new Promise((r) => setTimeout(r, 900 + Math.random() * 900));
+      const amount = Number(svc.price);
+      p.balance -= amount;
+      balances[seller.id] += amount;
+      sim.setBalance(seller.id, balances[seller.id]);
+      receipts.push({ buyer: 'you', buyerName: p.def.name, player: true, seller: seller.id, service: svc.id, label: svc.label, price: svc.price, ok: true, tx: null, mode: 'offline', at: new Date().toISOString() });
+      visitorPays++;
+      return { tx: null };
+    },
+  };
+  handlers.onBrain?.(brain);
+  handlers.onSim?.(sim, { playerRail, startBalance: START });
   handlers.onHello(state(), sim.snapshot());
   let frame = 0;
   setInterval(() => {

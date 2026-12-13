@@ -70,9 +70,12 @@ export class CitySim {
    *   Optional: what two residents say when they stop to talk. The lines come back as a 'talk' event;
    *   a failure or no hook leaves the chat silent. Intents are not acted on: money only moves through pay().
    */
-  constructor({ pay, canPay, seed = 402, startHour = 17.5, visitors = null, converse = null }) {
+  constructor({ pay, canPay, seed = 402, startHour = 17.5, visitors = null, converse = null, tips = false }) {
     this.pay = pay;
     this.converse = converse;
+    this.tips = tips;
+    this.player = null;
+    this.recent = [];
     this.canPay = canPay;
     this.rand = mulberry32(seed);
     this.simSeconds = startHour * SIM_SECONDS_PER_HOUR;
@@ -118,7 +121,19 @@ export class CitySim {
   }
 
   refreshPeople() {
-    this.people = this.visitors.length ? [...this.agents, ...this.visitors.filter((v) => v.active)] : this.agents;
+    const extra = [...this.visitors.filter((v) => v.active), ...(this.player ? [this.player] : [])];
+    this.people = extra.length ? [...this.agents, ...extra] : this.agents;
+  }
+
+  person(id) {
+    if (id === 'you') return this.player;
+    return this.byId[id] || this.visitors.find((v) => v.id === id && v.active) || null;
+  }
+
+  /** Remember a few square-wide happenings, for conversations. */
+  note(text) {
+    this.recent.push(text);
+    if (this.recent.length > 6) this.recent.shift();
   }
 
   get hour() {
@@ -171,6 +186,8 @@ export class CitySim {
         return this.queue(a, dt);
       case 'pay':
         return; // waiting on the payment promise
+      case 'follow':
+        return this.follow(a, dt);
       case 'use':
       case 'sit':
       case 'chat':
@@ -214,7 +231,11 @@ export class CitySim {
       a.target = null;
       return plan ? plan() : (a.state = 'decide');
     }
-    // Steer: straight at the target, pushed sideways around obstacles and away from people.
+    this.move(a, t, d, dt, WALK_SPEED);
+  }
+
+  /** One step toward t (d away): straight at it, pushed sideways around obstacles and away from people. */
+  move(a, t, d, dt, speed) {
     let vx = (t.x - a.x) / d;
     let vz = (t.z - a.z) / d;
     for (const o of OBSTACLES) {
@@ -239,7 +260,7 @@ export class CitySim {
       }
     }
     const vl = Math.hypot(vx, vz) || 1;
-    const step = Math.min(WALK_SPEED * dt, d);
+    const step = Math.min(speed * dt, d);
     a.x += (vx / vl) * step;
     a.z += (vz / vl) * step;
     const r = Math.hypot(a.x, a.z);
@@ -293,6 +314,10 @@ export class CitySim {
   work(a, dt) {
     const stall = stallById[a.def.stall];
     a.ry = turn(a.ry, stall.face, dt * 4);
+    if (a.customer === 'you' && a.serveUntil && this.simSeconds >= a.serveUntil) {
+      a.customer = null;
+      a.serveUntil = 0;
+    }
     if (a.customer) return; // serving: the customer's flow drives the animations
     const waiting = this.lines[stall.id].length;
     a.anim = stall.id === 'dj' ? 'dj' : stall.id === 'busker' ? 'play' : 'work';
@@ -317,6 +342,7 @@ export class CitySim {
   // ── Decisions ─────────────────────────────────────────────────
 
   decide(a) {
+    if (a.intent && this.takeIntent(a)) return;
     const best = this.bestOption(a);
     const stall = stallById[a.def.stall];
     if (best.score <= this.workValue(a)) {
@@ -356,8 +382,8 @@ export class CitySim {
       .sort((p, q) => dist(a, p) - dist(a, q))[0];
     if (bench) options.push({ score: deficit({ energy: 30 }) * 0.9 - dist(a, bench) * 0.3, run: () => this.sit(a, bench) });
 
-    const friend = this.agents.find((x) => x !== a && (x.state === 'watch' || x.state === 'pause') && !x.partner && !x.stall && dist(a, x) < 9);
-    if (friend) options.push({ score: deficit({ social: 26, fun: 6 }) * 0.95 - dist(a, friend) * 0.25, run: () => this.chat(a, friend) });
+    const friend = this.people.find((x) => x !== a && !x.player && (x.state === 'watch' || x.state === 'pause') && !x.partner && !x.stall && !x.leaving && dist(a, x) < 9);
+    if (friend) options.push({ score: deficit({ social: 26, fun: 6 }) * (this.converse ? 1.8 : 0.95) + (this.converse ? 5 : 0) - dist(a, friend) * 0.25, run: () => this.chat(a, friend) });
 
     options.push({ score: deficit({ social: 12, fun: 6 }) * 0.7 - dist(a, FIRE_PIT) * 0.2, run: () => this.firePit(a) });
 
@@ -415,14 +441,22 @@ export class CitySim {
   }
 
   /** Ask the host what the pair says, and keep them talking long enough to say it. */
-  talk(a, b) {
+  talk(a, b, { counter = false } = {}) {
     const place = a.stall ? stallById[a.stall]?.name : dist(a, FIRE_PIT) < 3 ? 'the fire pit' : 'the square';
-    const ctx = { place, hour: Math.round(this.hour * 100) / 100, needs: { [a.id]: { ...a.needs }, [b.id]: { ...b.needs } } };
+    const ctx = {
+      place,
+      hour: Math.round(this.hour * 100) / 100,
+      needs: { [a.id]: { ...a.needs }, [b.id]: { ...b.needs } },
+      nearby: this.people.filter((x) => x !== a && x !== b && dist(a, x) < 6).slice(0, 5).map((x) => x.def.name),
+      recent: this.recent.slice(-3),
+      stalls: STALLS.filter((st) => this.owners[st.id]?.state === 'work').map((st) => `${st.service.label} ${st.service.price} USDs at ${this.owners[st.id].def.name}'s ${st.name}`),
+    };
     Promise.resolve()
       .then(() => this.converse(a, b, ctx))
       .then((res) => {
         const lines = Array.isArray(res?.lines) ? res.lines.slice(0, 8).filter((l) => l && typeof l.text === 'string') : [];
-        if (!lines.length || a.partner !== b.id || b.partner !== a.id) return;
+        if (!lines.length) return;
+        if (!counter && (a.partner !== b.id || b.partner !== a.id)) return;
         const clean = lines.map((l) => ({ speaker: String(l.speaker), text: l.text.slice(0, 240), emote: l.emote ? String(l.emote) : undefined }));
         const { lines: _l, ...extra } = res;
         this.emit('talk', { ...extra, a: a.id, b: b.id, lines: clean });
@@ -434,13 +468,138 @@ export class CitySim {
           at += len;
           return step;
         });
-        for (const x of [a, b]) {
-          if (x.state !== 'chat' && x.state !== 'pause') continue;
-          x.script = { t: 0, steps: script };
-          if (x.timer < at + 1) x.timer = at + 1;
+        if (counter) {
+          this.emit('talk:counter', { a: a.id, b: b.id });
+        } else {
+          for (const x of [a, b]) {
+            if (x.state !== 'chat' && x.state !== 'pause') continue;
+            x.script = { t: 0, steps: script };
+            if (x.timer < at + 1) x.timer = at + 1;
+          }
         }
+        if (Array.isArray(res.intents)) for (const it of res.intents.slice(0, 2)) this.intend(it, a, b);
       })
       .catch(() => {});
+  }
+
+  // ── Intents (suggestions from conversations) ──────────────────
+
+  /** Queue an intent for the person's next decision. Anything that would pay is checked then. */
+  intend(it, a, b) {
+    if (!it || typeof it.do !== 'string') return;
+    const who = it.who === a.id ? a : it.who === b.id ? b : null;
+    if (!who || who.player) return;
+    const target = it.target ? this.person(String(it.target)) : who === a ? b : a;
+    who.intent = { do: it.do, target: target?.id || null, item: it.item ? String(it.item) : null, stall: it.stall ? String(it.stall) : null, amount: it.amount };
+  }
+
+  /** Act on a pending intent, if it still makes sense. Returns true when it started something. */
+  takeIntent(a) {
+    const it = a.intent;
+    a.intent = null;
+    if (!it) return false;
+    const target = it.target ? this.person(it.target) : null;
+    switch (it.do) {
+      case 'dance': {
+        const dj = stallById.dj;
+        if (this.owners.dj.state !== 'work') return false;
+        this.watch(a, dj);
+        return true;
+      }
+      case 'sit': {
+        const bench = BENCHES.find((bb) => !this.people.some((x) => x !== a && x.seat === bb.id));
+        if (!bench) return false;
+        this.sit(a, bench);
+        return true;
+      }
+      case 'fire-pit':
+        this.firePit(a);
+        return true;
+      case 'leave':
+        if (a.visitor) a.todo = [];
+        return false;
+      case 'walk-together': {
+        if (!target || target.player || target.state === 'pay' || target.state === 'use' || target.customer) return false;
+        const [x, z] = WANDER[Math.floor(this.rand() * WANDER.length)];
+        this.goTo(a, { x, z }, () => this.wait(a, 'pause', 6, 'chat', `Walking with ${target.def.name}`), `Walking with ${target.def.name}`);
+        if (target.state === 'watch' || target.state === 'pause' || target.state === 'decide') {
+          this.interrupt(target);
+          this.goTo(target, { x: x + 0.7, z: z + 0.4 }, () => this.wait(target, 'pause', 6, 'chat', `Walking with ${a.def.name}`), `Walking with ${a.def.name}`);
+        }
+        return true;
+      }
+      case 'treat': {
+        if (!target) return false;
+        const stall = this.stallFor(it, target, a);
+        if (!stall) return false;
+        return this.treat(a, target, stall);
+      }
+      case 'tip':
+        return this.tip(a, target, it.amount);
+      default:
+        return false;
+    }
+  }
+
+  /** Which stall a treat means: the one named, or whose label matches the item, or what the target needs most. */
+  stallFor(it, target, buyer) {
+    if (it.stall && stallById[it.stall]) return stallById[it.stall];
+    const item = (it.item || '').toLowerCase();
+    const named = item && STALLS.find((st) => item.includes(st.service.label.toLowerCase()) || st.service.label.toLowerCase().includes(item) || item.includes(st.id));
+    if (named) return named;
+    const low = NEEDS.reduce((m, n) => ((target.needs?.[n] ?? 100) < (target.needs?.[m] ?? 100) ? n : m), NEEDS[0]);
+    return STALLS.filter((st) => st.id !== buyer.def.stall && (st.service.gains[low] || 0) > 0 && this.owners[st.id].state === 'work')
+      .sort((p, q) => q.service.gains[low] - p.service.gains[low])[0] || null;
+  }
+
+  /** a buys at the stall for target; the target gets what it does for them. */
+  treat(a, target, stall) {
+    if (stall.id === a.def.stall || this.lines[stall.id].length >= MAX_LINE) return false;
+    if (!this.gate(a, Number(stall.service.price), 'plan').ok) return false;
+    a.treatFor = target.id;
+    this.joinLine(a, stall, `Getting ${target.def.name} a ${stall.service.label.toLowerCase()}`);
+    return true;
+  }
+
+  /** A small tip to a performer or vendor, paid on the tipper's own rail. Only when the host allows tips. */
+  tip(a, target, amount) {
+    if (!this.tips) return false;
+    if (!target || target.visitor || target.player) {
+      target = ['dj', 'busker'].map((id) => this.owners[id]).filter((o) => o.state === 'work').sort((p, q) => dist(a, p) - dist(a, q))[0];
+    }
+    if (!target || target === a) return false;
+    const price = ['0.01', '0.02', '0.05'].includes(String(amount)) ? String(amount) : '0.01';
+    if (!this.gate(a, Number(price), 'plan').ok) return false;
+    const stall = stallById[target.def.stall];
+    const spot = servicePoint(stall, 2.4);
+    this.goTo(a, spot, () => {
+      a.ry = yawTo(a, target);
+      if (!this.gate(a, Number(price), 'counter').ok) return this.wait(a, 'pause', 2, 'shrug', 'Could not tip right now');
+      this.payTip(a, target, price);
+    }, `Going to tip ${target.def.name}`);
+    return true;
+  }
+
+  payTip(a, target, price) {
+    const service = { id: 'tip', label: 'Tip', price };
+    const who = a.visitor || a.player ? { visitor: !a.player, player: !!a.player, buyerName: a.def.name } : {};
+    const base = { buyer: a.id, seller: target.id, stall: target.def.stall, service: 'tip', label: 'Tip', price, ...who };
+    a.state = 'pay';
+    a.anim = 'pay';
+    a.act = `Tipping ${target.def.name} ${price} USDs`;
+    this.emit('pay:start', base);
+    const pay = a.player ? this.playerRail.pay : a.visitor ? this.visitorRail.pay : this.pay;
+    return pay(a, target, service).then(
+      (r) => {
+        this.emit('pay:ok', { ...base, ...r });
+        this.note(`${a.def.name} tipped ${target.def.name}`);
+        if (!a.player) this.wait(a, 'pause', 3, 'cheer', `Tipped ${target.def.name}`);
+      },
+      (err) => {
+        this.emit('pay:fail', { ...base, error: String(err?.message || err).slice(0, 200) });
+        if (!a.player) this.wait(a, 'pause', 3, 'shrug', 'The tip did not go through');
+      },
+    );
   }
 
   firePit(a) {
@@ -662,6 +821,7 @@ export class CitySim {
   }
 
   visitorNext(v) {
+    if (v.intent && this.takeIntent(v)) return;
     while (v.todo.length) {
       const item = v.todo.shift();
       if (item === 'fire') return this.firePit(v);
@@ -692,6 +852,12 @@ export class CitySim {
 
   serve(a, owner, stall) {
     const svc = stall.service;
+    this.note(`${a.def.name} bought a ${svc.label.toLowerCase()} from ${owner.def.name}`);
+    // Some purchases come with small talk at the counter.
+    if (this.converse && this.rand() < 0.3) this.talk(a, owner, { counter: true });
+    const treatFor = a.treatFor ? this.person(a.treatFor) : null;
+    a.treatFor = null;
+    if (treatFor) return this.deliver(a, owner, stall, treatFor);
     const apply = () => {
       for (const [n, g] of Object.entries(svc.gains)) a.needs[n] = clamp(a.needs[n] + g, 0, 100);
     };
@@ -749,6 +915,239 @@ export class CitySim {
       apply();
       finish();
     });
+  }
+
+  /** A treat: take what was bought over to the person it is for. */
+  deliver(a, owner, stall, to) {
+    const svc = stall.service;
+    owner.anim = 'serve';
+    owner.act = `Serving ${a.def.name}: ${svc.label} for ${to.def.name} (paid)`;
+    this.release(a);
+    const p = { x: to.x + 0.6, z: to.z + 0.6 };
+    this.goTo(a, p, () => {
+      a.ry = yawTo(a, to);
+      if (to.needs) for (const [n, g] of Object.entries(svc.gains)) to.needs[n] = clamp((to.needs[n] ?? 50) + g, 0, 100);
+      this.emit('treat', { from: a.id, to: to.id, service: svc.id, label: svc.label, price: svc.price, fromName: a.def.name, toName: to.def.name });
+      this.note(`${a.def.name} treated ${to.def.name} to a ${svc.label.toLowerCase()}`);
+      this.wait(a, 'pause', 4, 'wave', `Gave ${to.def.name} a ${svc.label.toLowerCase()}`);
+    }, `Taking a ${svc.label.toLowerCase()} to ${to.def.name}`);
+  }
+
+  // ── The player ────────────────────────────────────────────────
+
+  /**
+   * Put the viewer in the square as a person (or take them out with null).
+   * The host moves them; the sim only knows where they are, so residents
+   * step around them, follow them, and bring them things.
+   */
+  setPlayer(info, rail = null) {
+    if (!info) {
+      for (const a of this.people) if (a.followId === 'you') a.timer = 0;
+      this.player = null;
+      this.refreshPeople();
+      return;
+    }
+    if (!this.player) {
+      this.player = { id: 'you', player: true, def: { id: 'you', name: info.name || 'You', role: 'You' }, needs: Object.fromEntries(NEEDS.map((n) => [n, 60])), balance: info.balance ?? 5, state: 'player', x: info.x, z: info.z, ry: info.ry || 0 };
+      this.playerRail = rail;
+      this.refreshPeople();
+    }
+    const p = this.player;
+    p.x = info.x;
+    p.z = info.z;
+    p.ry = info.ry ?? p.ry;
+    if (info.name) p.def.name = info.name;
+  }
+
+  /** The stall the player is standing at, if any. */
+  stallNearPlayer(reach = 2.4) {
+    if (!this.player) return null;
+    return STALLS.map((st) => ({ st, d: dist(this.player, servicePoint(st)) })).filter((x) => x.d < reach).sort((p, q) => p.d - q.d)[0]?.st || null;
+  }
+
+  /** The player buys at the stall they stand at, through the player's rail. */
+  playerBuy(stallId) {
+    const p = this.player;
+    const stall = stallById[stallId] || this.stallNearPlayer();
+    if (!p || !this.playerRail) return { ok: false, reason: 'You have no wallet here' };
+    if (!stall) return { ok: false, reason: 'Walk up to a stall first' };
+    const owner = this.owners[stall.id];
+    if (dist(p, servicePoint(stall)) > 3) return { ok: false, reason: `Get closer to the ${stall.name}` };
+    if (owner.state !== 'work') return { ok: false, reason: `${owner.def.name} is away from the ${stall.name}` };
+    if (owner.customer) return { ok: false, reason: `${owner.def.name} is serving someone` };
+    if (p.paying) return { ok: false, reason: 'Your last payment is still settling' };
+    const price = Number(stall.service.price);
+    const gate = this.playerRail.canPay(p, price, 'counter');
+    if (!gate.ok) return { ok: false, reason: gate.reason };
+    owner.customer = 'you';
+    p.paying = true;
+    owner.anim = 'serve';
+    owner.act = `Waiting to be paid ${stall.service.price} USDs by ${p.def.name}`;
+    const base = { buyer: 'you', seller: owner.id, stall: stall.id, service: stall.service.id, label: stall.service.label, price: stall.service.price, player: true, buyerName: p.def.name };
+    this.emit('pay:start', base);
+    this.playerRail.pay(p, owner, stall.service).then(
+      (r) => {
+        p.paying = false;
+        this.emit('pay:ok', { ...base, ...r });
+        this.note(`${p.def.name} bought a ${stall.service.label.toLowerCase()} from ${owner.def.name}`);
+        if (this.converse && this.rand() < 0.5) this.talk(p, owner, { counter: true });
+        owner.act = `Serving ${p.def.name}: ${stall.service.label} (paid)`;
+        owner.anim = stall.id === 'barber' ? 'cut' : stall.id === 'dj' ? 'dj' : stall.id === 'busker' ? 'play' : 'serve';
+        owner.serveUntil = this.simSeconds + Math.min(stall.service.seconds, 12);
+      },
+      (err) => {
+        p.paying = false;
+        if (owner.customer === 'you') owner.customer = null;
+        this.emit('pay:fail', { ...base, error: String(err?.message || err).slice(0, 200) });
+      },
+    );
+    return { ok: true, stall: stall.id, price: stall.service.price };
+  }
+
+  /** Stop whatever someone is doing so they can take an order. */
+  interrupt(a) {
+    if (a.stall) this.release(a);
+    if (a.partner) {
+      const b = this.person(a.partner);
+      if (b && b.partner === a.id) {
+        b.partner = null;
+        if (b.state === 'chat' || b.state === 'pause') b.timer = Math.min(b.timer, 0.5);
+      }
+      a.partner = null;
+    }
+    a.seat = null;
+    a.plan = null;
+    a.target = null;
+    a.onTick = null;
+    a.onDone = null;
+    a.script = null;
+    a.followId = null;
+    a.workTime = 0;
+  }
+
+  /**
+   * The player gives someone an order. Returns {ok, reason?}. Orders that
+   * would spend money go through the same rails and checks as everything else.
+   */
+  command(id, cmd, arg) {
+    const a = this.person(id);
+    if (!a || a.player) return { ok: false, reason: 'Nobody there' };
+    if (!this.player) return { ok: false, reason: 'Step into the square first' };
+    if (a.state === 'pay') return { ok: false, reason: `${a.def.name} is in the middle of paying` };
+    if (a.customer) return { ok: false, reason: `${a.def.name} is serving a customer` };
+    if (a.state === 'use') return { ok: false, reason: `${a.def.name} is being served` };
+    const p = this.player;
+    const name = a.def.name;
+    const near = (r = 1.1) => {
+      const ang = yawTo(p, a);
+      return { x: p.x + Math.sin(ang) * r, z: p.z + Math.cos(ang) * r };
+    };
+    let ok = true;
+    let reason;
+    const run = () => {
+      switch (cmd) {
+        case 'come':
+          this.interrupt(a);
+          return this.goTo(a, near(), () => {
+            a.ry = yawTo(a, p);
+            this.wait(a, 'pause', 8, 'wave', `Here for ${p.def.name}`);
+          }, `Coming over to ${p.def.name}`);
+        case 'follow':
+          this.interrupt(a);
+          a.state = 'follow';
+          a.followId = 'you';
+          a.timer = 90;
+          a.act = `Following ${p.def.name}`;
+          return;
+        case 'wait':
+          this.interrupt(a);
+          return this.wait(a, 'pause', 30, 'idle', `Waiting, as ${p.def.name} asked`);
+        case 'dance':
+          this.interrupt(a);
+          return this.wait(a, 'pause', 20, 'dance', `Dancing for ${p.def.name}`);
+        case 'wave': case 'cheer': case 'laugh': case 'think': case 'point': case 'shrug': case 'nod': case 'facepalm':
+          this.interrupt(a);
+          a.ry = yawTo(a, p);
+          return this.wait(a, 'pause', 4, cmd, `${name} ${cmd === 'think' ? 'thinks about it' : cmd + 's'}`);
+        case 'sit': {
+          const bench = BENCHES.filter((bb) => !this.people.some((x) => x !== a && x.seat === bb.id)).sort((q, r) => dist(a, q) - dist(a, r))[0];
+          if (!bench) { ok = false; reason = 'Every bench is taken'; return; }
+          this.interrupt(a);
+          return this.sit(a, bench);
+        }
+        case 'fire':
+          this.interrupt(a);
+          return this.firePit(a);
+        case 'work':
+          if (a.visitor) { ok = false; reason = `${name} is a visitor and has no stall`; return; }
+          this.interrupt(a);
+          a.state = 'decide';
+          a.intent = null;
+          return this.goTo(a, workPoint(stallById[a.def.stall]), () => { a.state = 'work'; a.workTime = 0; }, `Back to the ${stallById[a.def.stall].name}`);
+        case 'buy': {
+          const stall = stallById[arg];
+          if (!stall) { ok = false; reason = 'Which stall?'; return; }
+          if (stall.id === a.def.stall) { ok = false; reason = `${name} runs that stall`; return; }
+          if (this.lines[stall.id].length >= MAX_LINE) { ok = false; reason = `The line at the ${stall.name} is full`; return; }
+          if (!this.gate(a, Number(stall.service.price), 'plan').ok) { ok = false; reason = `${name} cannot afford a ${stall.service.label.toLowerCase()}`; return; }
+          this.interrupt(a);
+          return this.joinLine(a, stall, `Buying a ${stall.service.label.toLowerCase()} because ${p.def.name} said so`);
+        }
+        case 'treat': {
+          const stall = stallById[arg];
+          if (!stall) { ok = false; reason = 'Treat you to what?'; return; }
+          if (stall.id === a.def.stall) { ok = false; reason = `${name} runs that stall`; return; }
+          this.interrupt(a);
+          if (!this.treat(a, p, stall)) { ok = false; reason = `${name} cannot get you a ${stall.service.label.toLowerCase()} right now`; a.state = 'decide'; }
+          return;
+        }
+        case 'tip': {
+          const target = arg ? this.person(arg) : null;
+          this.interrupt(a);
+          if (!this.tip(a, target, '0.01')) { ok = false; reason = this.tips ? `${name} cannot tip right now` : 'Tips are off here'; a.state = 'decide'; }
+          return;
+        }
+        case 'chat': {
+          const b = this.person(arg);
+          if (!b || b === a || b.player) { ok = false; reason = 'Chat with whom?'; return; }
+          if (b.state === 'pay' || b.state === 'use' || b.customer) { ok = false; reason = `${b.def.name} is busy`; return; }
+          this.interrupt(a);
+          this.interrupt(b);
+          return this.chat(a, b);
+        }
+        case 'leave':
+          if (!a.visitor) { ok = false; reason = `${name} lives here`; return; }
+          this.interrupt(a);
+          a.todo = [];
+          a.state = 'decide';
+          return;
+        default:
+          ok = false;
+          reason = 'Unknown order';
+      }
+    };
+    run();
+    if (ok) this.emit('command', { who: a.id, name, cmd, arg: arg || null });
+    return ok ? { ok } : { ok, reason };
+  }
+
+  follow(a, dt) {
+    const p = this.player;
+    a.timer -= dt;
+    if (!p || a.timer <= 0) {
+      a.followId = null;
+      a.state = 'decide';
+      return;
+    }
+    const d = dist(a, p);
+    if (d > 1.7) {
+      const speed = d > 4 ? 3.2 : WALK_SPEED * 1.2;
+      a.anim = d > 4 ? 'run' : 'walk';
+      this.move(a, p, d, dt, speed);
+    } else {
+      a.anim = 'idle';
+      a.ry = turn(a.ry, yawTo(a, p), dt * 5);
+    }
   }
 
   // ── Wire format ───────────────────────────────────────────────
