@@ -1,8 +1,51 @@
 // Cloudflare Worker: the USDs City tools as a hosted MCP server (/mcp) and
 // REST API (/v1/tools/<name>, /openapi.json) with a free tier, API keys and
-// x402 pay-per-call. See wrangler.jsonc and @nirholas/agent-api-kit.
+// x402 pay-per-call, plus the residents' brain (/brain): free LLMs writing
+// what people on the square say to each other. See wrangler.jsonc and
+// @nirholas/agent-api-kit.
 
 import { createWorker } from '@nirholas/agent-api-kit';
 import server from './definition.mjs';
+import { converse, parseRequest, providerOrder } from './brain.mjs';
 
-export default createWorker(server);
+const CORS = {
+	'access-control-allow-origin': '*',
+	'access-control-allow-methods': 'GET, POST, OPTIONS',
+	'access-control-allow-headers': 'content-type',
+};
+const json = (body, status = 200, headers = {}) =>
+	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS, ...headers } });
+
+async function brainFetch(request, env) {
+	const { pathname } = new URL(request.url);
+	if (pathname === '/brain' || pathname === '/brain/') {
+		return json({
+			name: 'USDs City brain',
+			converse: 'POST /brain/converse {a, b, time, place, affinity, nearby, recent, stalls}',
+			providers: providerOrder(env).filter((p) => p === 'workers-ai' ? !!env.AI : p === 'pollinations' || env[`${p.toUpperCase()}_API_KEY`]),
+			limit: 'per IP, see BRAIN_LIMITER',
+		});
+	}
+	if (pathname !== '/brain/converse') return null;
+	if (request.method !== 'POST') return json({ error: 'POST JSON here' }, 405, { allow: 'POST, OPTIONS' });
+	const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+	if (env.BRAIN_LIMITER) {
+		const { success } = await env.BRAIN_LIMITER.limit({ key: ip });
+		if (!success) return json({ error: 'Too many conversations from this address; the city talks on its own scripts for a moment.' }, 429, { 'retry-after': '30' });
+	}
+	let body;
+	try {
+		const raw = await request.text();
+		if (raw.length > 16_000) return json({ error: 'Request too large' }, 413);
+		body = JSON.parse(raw);
+	} catch {
+		return json({ error: 'Body must be JSON' }, 400);
+	}
+	const req = parseRequest(body);
+	if (!req) return json({ error: 'Need a and b, each with id and name, and different ids' }, 400);
+	const out = await converse(env, req);
+	if (out.error) return json({ error: out.error }, 503);
+	return json(out);
+}
+
+export default createWorker({ ...server, fetch: brainFetch });
