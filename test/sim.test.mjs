@@ -73,3 +73,37 @@ test('no visitors unless the host gives them a rail', () => {
   assert.equal(sim.visitors.length, 0);
   assert.equal('visitors' in sim.snapshot(), false);
 });
+
+test('converse hook: chats carry the lines, failures stay silent', async () => {
+  let calls = 0;
+  const sim = new CitySim({
+    seed: 7,
+    canPay: () => ({ ok: false, reason: 'test' }),
+    pay: async () => ({}),
+    converse: async (a, b, ctx) => {
+      calls++;
+      if (calls === 1) throw new Error('model down');
+      assert.ok(ctx.place && Number.isFinite(ctx.hour) && ctx.needs[a.id]);
+      return { lines: [{ speaker: a.id, text: 'Busy night.' }, { speaker: b.id, text: 'Always is.', emote: 'nod' }] };
+    },
+  });
+  const [a, b, c, d] = sim.agents;
+  const talks = [];
+  const run = async (n) => {
+    for (let i = 0; i < n; i++) {
+      sim.tick(0.25); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      for (const e of sim.drainEvents()) if (e.type === 'talk') talks.push(e);
+    }
+  };
+  sim.chat(a, b); // the model fails: silent chat
+  await run(4);
+  assert.equal(talks.length, 0);
+  sim.chat(c, d);
+  await run(4);
+  assert.equal(calls, 2);
+  assert.equal(talks.length, 1);
+  assert.deepEqual([talks[0].a, talks[0].b], [c.id, d.id]);
+  assert.equal(talks[0].lines[1].emote, 'nod');
+  assert.ok(d.timer >= 3, "the chat lasts long enough to say the lines");
+  assert.equal(d.script.steps.length, 2);
+});

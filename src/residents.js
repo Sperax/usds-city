@@ -5,7 +5,8 @@
  * CORS) and retargeted per rig with three.ws's own retargeting code, vendored
  * in src/vendor/three-ws. The server (or the offline sim) says where each
  * resident is and what they are doing; this module smooths the motion and
- * blends the matching animation.
+ * blends the matching animation. Visitors use the same class with a lighter
+ * name tag, and each visitor slot is restyled in place for every new arrival.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -37,6 +38,14 @@ const CLIPS = {
   cheer: { m: 'av-cheering', f: 'av-cheering' },
   shrug: { m: 'shrug', f: 'shrug' },
   wave: { m: 'wave', f: 'wave' },
+  // Conversation emotes.
+  laugh: { m: 'av-joy', f: 'av-joy' },
+  nod: { m: 'nod', f: 'nod' },
+  point: { m: 'point', f: 'point' },
+  think: { m: 'think', f: 'think' },
+  facepalm: { m: 'facepalm', f: 'facepalm' },
+  phone: { m: 'av-call-me', f: 'av-call-me' },
+  sigh: { m: 'xbot-sad-pose', f: 'xbot-sad-pose' },
 };
 const IN_PLACE = new Set(['walk', 'av-walk-feminine']);
 
@@ -46,6 +55,8 @@ const gltf = new GLTFLoader()
 
 const avatarCache = new Map();
 const clipJsonCache = new Map();
+/** Retargeted clips per avatar body: every clone of one avatar shares bone names and rest pose. */
+const retargetCache = new Map();
 
 function loadAvatar(slug, renderer) {
   if (!avatarCache.has(slug)) {
@@ -103,8 +114,9 @@ function normalizeHeight(obj, meters) {
 }
 
 export class Resident {
-  constructor(info, scene, renderer) {
+  constructor(info, scene, renderer, { visitor = false } = {}) {
     this.info = info;
+    this.visitor = visitor;
     this.scene = scene;
     this.renderer = renderer;
     this.group = new THREE.Group();
@@ -135,17 +147,24 @@ export class Resident {
     this.ring.visible = false;
     this.group.add(this.ring);
 
-    // Name tag.
+    // Name tag. Visitors get a small one that only says more while they pay.
     const el = document.createElement('div');
-    el.className = 'tag';
-    el.innerHTML = `<b>${info.name}</b><span class="role">${info.role}</span><span class="bal"></span><span class="act"></span>`;
-    el.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      this.onSelect?.(this);
-    });
+    if (visitor) {
+      el.className = 'tag visitor';
+      el.innerHTML = '<b></b><span class="act"></span>';
+      el.querySelector('b').textContent = info.name;
+      this.group.visible = false;
+    } else {
+      el.className = 'tag';
+      el.innerHTML = `<b>${info.name}</b><span class="role">${info.role}</span><span class="bal"></span><span class="act"></span>`;
+      el.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.onSelect?.(this);
+      });
+    }
     this.tagEl = el;
     this.tag = new CSS2DObject(el);
-    this.tag.position.set(0, 2.05, 0);
+    this.tag.position.set(0, visitor ? 1.95 : 2.05, 0);
     this.group.add(this.tag);
   }
 
@@ -171,7 +190,8 @@ export class Resident {
     });
     this.holder = new THREE.Group();
     this.holder.add(model);
-    normalizeHeight(this.holder, look.height || (this.info.gait === 'f' ? 1.68 : 1.8));
+    this.height = look.height || (this.info.gait === 'f' ? 1.68 : 1.8);
+    normalizeHeight(this.holder, this.height);
     this.group.add(this.holder);
     this.model = model;
     this.mixer = new THREE.AnimationMixer(model);
@@ -185,15 +205,22 @@ export class Resident {
     let name = entry[this.info.gait] || entry.m;
     if (Array.isArray(name)) name = name[this.variant % name.length];
     if (this.actions.has(name)) return this.actions.get(name);
+    const key = `${this.info.avatar}|${name}`;
+    if (!retargetCache.has(key)) {
+      retargetCache.set(key, (async () => {
+        const json = await loadClipJson(name);
+        const clip = parseClipJSON(json, name);
+        const base = clipHipBaselineY(clip);
+        const hipScale = base > 0 && this.hipHeight > 0 ? this.hipHeight / base : 1;
+        const res = retargetClipToObject(clip, this.model, { hipScale });
+        if (!res.clip) throw new Error(`clip ${name} does not fit ${this.info.avatar} (${Math.round(res.coverage * 100)}%)`);
+        if (IN_PLACE.has(name)) makeInPlace(res.clip);
+        return res.clip;
+      })());
+    }
     const promise = (async () => {
-      const json = await loadClipJson(name);
-      const clip = parseClipJSON(json, name);
-      const base = clipHipBaselineY(clip);
-      const hipScale = base > 0 && this.hipHeight > 0 ? this.hipHeight / base : 1;
-      const res = retargetClipToObject(clip, this.model, { hipScale });
-      if (!res.clip) throw new Error(`clip ${name} does not fit ${this.info.avatar} (${Math.round(res.coverage * 100)}%)`);
-      if (IN_PLACE.has(name)) makeInPlace(res.clip);
-      const action = this.mixer.clipAction(res.clip);
+      const clip = await retargetCache.get(key);
+      const action = this.mixer.clipAction(clip);
       action.setLoop(THREE.LoopRepeat, Infinity);
       return action;
     })();
@@ -231,6 +258,35 @@ export class Resident {
     this.state = s.state;
     this.needs = s.needs;
     this.tagEl.querySelector('.act').textContent = s.act || '';
+    if (this.visitor) this.tagEl.classList.toggle('paying', s.state === 'pay');
+  }
+
+  /** A new visitor takes over this slot: same body, new clothes, hair, height and name. */
+  restyle(info) {
+    this.info = { ...this.info, ...info };
+    this.tagEl.querySelector('b').textContent = info.name;
+    if (!this.model) return;
+    const look = info.look || {};
+    this.model.traverse((o) => {
+      const tint = o.material?.userData.tint;
+      if (!tint) return;
+      const name = o.material.name || '';
+      const hex = /Outfit_Top/.test(name) ? look.top : /Outfit_Bottom/.test(name) ? look.bottom
+        : /Outfit_Footwear/.test(name) ? look.shoes : /Hair/.test(name) ? look.hair : null;
+      if (hex) tint.set(hex);
+    });
+    if (look.height && this.height) {
+      const k = look.height / this.height;
+      this.holder.scale.multiplyScalar(k);
+      this.holder.position.y *= k;
+      this.height = look.height;
+    }
+  }
+
+  setVisible(on) {
+    this.group.visible = on;
+    this.tag.visible = on;
+    this.tagEl.style.display = on ? '' : 'none';
   }
 
   setBalance(text) {
@@ -259,6 +315,7 @@ export class Resident {
  */
 function recolor(material, hex) {
   const tint = new THREE.Color(hex);
+  material.userData.tint = tint;
   material.color.set(0xffffff);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTint = { value: tint };
@@ -268,7 +325,8 @@ function recolor(material, hex) {
 float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
 diffuseColor.rgb = uTint * clamp(lum * 2.2, 0.0, 1.6);`);
   };
-  material.customProgramCacheKey = () => `recolor-${hex}`;
+  // One program for every tint: the colour is a per-material uniform, so restyling never recompiles.
+  material.customProgramCacheKey = () => 'recolor';
   material.needsUpdate = true;
 }
 

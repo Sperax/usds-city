@@ -1,12 +1,12 @@
 import './style.css';
 import * as THREE from 'three';
-import { createScene } from './scene.js';
+import { createScene, QUALITY } from './scene.js';
 import { buildSquare } from './props.js';
 import { Resident } from './residents.js';
 import { PaymentFx } from './fx.js';
 import { Hud } from './hud.js';
 import { connect } from './net.js';
-import { AGENTS } from '../shared/world.js';
+import { AGENTS, visitorLook } from '../shared/world.js';
 
 const container = document.getElementById('world');
 const loading = document.getElementById('loading');
@@ -16,7 +16,14 @@ const view = createScene(container);
 const hud = new Hud();
 const fx = new PaymentFx(view.scene);
 const residents = new Map();
+const visitors = new Map();
 const snapById = new Map();
+/** How many visitors the offline sim lets in at once: ?visitors=N, or by quality. */
+const VISITORS = (() => {
+  const v = Number(new URLSearchParams(location.search).get('visitors'));
+  if (Number.isFinite(v) && new URLSearchParams(location.search).has('visitors')) return Math.max(0, Math.min(24, Math.floor(v)));
+  return { high: 12, medium: 8, low: 4 }[QUALITY] ?? 8;
+})();
 let fire = null;
 let follow = null;
 
@@ -49,6 +56,7 @@ async function boot() {
   setTimeout(() => loading.remove(), 900);
 
   connect({
+    visitors: VISITORS,
     onHello(state, snap) {
       hud.setState(state);
       applySnap(snap, true);
@@ -57,7 +65,7 @@ async function boot() {
     onState: (state) => hud.setState(state),
     onEvent(e) {
       hud.event(e);
-      const a = residents.get(e.buyer);
+      const a = residents.get(e.buyer) || visitors.get(e.buyer);
       const b = residents.get(e.seller);
       if (!a || !b) return;
       const key = `${e.buyer}:${e.seller}`;
@@ -78,9 +86,36 @@ function applySnap(snap, first) {
     snapById.set(s.id, s);
     residents.get(s.id)?.apply(s, first);
   }
+  applyVisitors(snap.visitors || []);
   if (hud.state) {
     for (const a of hud.state.agents) residents.get(a.id)?.setBalance(`${Number(a.balance).toFixed(4)} USDs`);
   }
+}
+
+/** One renderer per visitor slot, restyled whenever someone new walks in. */
+function applyVisitors(list) {
+  const here = new Set();
+  for (const s of list) {
+    here.add(s.id);
+    const info = { id: s.id, ...visitorLook(s.slot, s.seed), role: 'Visitor' };
+    let v = visitors.get(s.id);
+    if (!v) {
+      v = new Resident(info, view.scene, view.renderer, { visitor: true });
+      v.seed = s.seed;
+      visitors.set(s.id, v);
+      // load() dresses the body from the latest look, even if someone new arrived meanwhile.
+      v.load().catch((e) => console.warn(e.message));
+      v.apply(s, true);
+    } else if (v.seed !== s.seed) {
+      v.seed = s.seed;
+      v.restyle(info);
+      v.apply(s, true);
+    } else {
+      v.apply(s, !v.group.visible);
+    }
+    v.setVisible(true);
+  }
+  for (const [id, v] of visitors) if (!here.has(id) && v.group.visible) v.setVisible(false);
 }
 
 const clock = new THREE.Timer();
@@ -93,6 +128,7 @@ if (capture) {
     window.__still = true;
     for (let i = 0; i < steps; i++) {
       for (const r of residents.values()) r.update(1 / 30);
+      for (const v of visitors.values()) v.update(1 / 30);
       fire?.userData.update?.(i / 30);
       view.controls.update();
       view.composer.render(1 / 30);
@@ -107,6 +143,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.getElapsed();
   for (const r of residents.values()) r.update(dt);
+  for (const v of visitors.values()) if (v.group.visible) v.update(dt);
   fire?.userData.update?.(t);
   fx.update(dt);
   if (follow) {

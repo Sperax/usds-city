@@ -10,6 +10,10 @@
  *   - MAX_PAYMENTS_PER_DAY across the world, MAX_PRICE per payment
  *   - stop paying when the facilitator's ETH falls below MIN_FACILITATOR_ETH
  *   - kill switch: create state/PAUSE (or set PAUSED=1) and payments stop
+ *
+ * Visitors (passers-by who shop at the stalls) exist only in WORLD_MODE=sim.
+ * They have no wallets and their payments are simulated; live mode never
+ * creates them, so every real payment still starts in pay().
  */
 import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,6 +45,7 @@ const MAX_PRICE = env.MAX_PRICE || '0.10';
 const MIN_FACILITATOR_ETH = parseEther(env.MIN_FACILITATOR_ETH || '0.0004');
 const SIM_START_BALANCE = Number(env.SIM_START_BALANCE || 5);
 const CORS_ORIGINS = (env.CORS_ORIGINS || '*').split(',').map((s) => s.trim());
+const VISITORS = MODE === 'sim' ? Math.max(0, Math.min(24, Number(env.VISITORS ?? 10))) : 0;
 
 mkdirSync(STATE_DIR, { recursive: true });
 const RECEIPTS_FILE = join(STATE_DIR, 'receipts.ndjson');
@@ -215,7 +220,37 @@ async function pay(buyer, seller, service) {
 
 // ── Simulation ──────────────────────────────────────────────────
 
-const sim = new CitySim({ pay, canPay, seed: Number(env.SEED || Date.now() % 1e9) });
+let visitorPaymentsToday = 0;
+let visitorDay = dayKey();
+
+/** Simulated purchases by visitors. Never reachable in live mode. */
+async function visitorPay(visitor, seller, service) {
+  if (MODE === 'live') throw new Error('visitors are simulation-only');
+  await new Promise((r) => setTimeout(r, 1200 + Math.random() * 1200));
+  const amt = toAtomic(service.price);
+  visitor.balance -= Number(service.price);
+  money[seller.id].balance += amt;
+  sim.setBalance(seller.id, Number(fromAtomic(money[seller.id].balance)));
+  if (dayKey() !== visitorDay) {
+    visitorDay = dayKey();
+    visitorPaymentsToday = 0;
+  }
+  visitorPaymentsToday++;
+  record({ buyer: visitor.id, buyerName: visitor.def.name, visitor: true, seller: seller.id, service: service.id, label: service.label, price: service.price, mode: MODE, ok: true, tx: null, network: 'simulated', at: new Date().toISOString() });
+  return { tx: null };
+}
+
+const sim = new CitySim({
+  pay,
+  canPay,
+  seed: Number(env.SEED || Date.now() % 1e9),
+  visitors: VISITORS > 0 && {
+    count: VISITORS,
+    canPay: (v, price) => (v.balance >= price ? { ok: true } : { ok: false, reason: 'out of USDs' }),
+    pay: visitorPay,
+  },
+});
+if (MODE === 'live' && Number(env.VISITORS) > 0) log('VISITORS is ignored in live mode: visitors are simulation-only');
 if (MODE !== 'live') {
   for (const a of AGENTS) {
     money[a.id].balance = toAtomic(String(SIM_START_BALANCE));
@@ -236,6 +271,7 @@ function publicState() {
     note: simYieldNote,
     payIntervalS: PAY_MIN_INTERVAL_S,
     paymentsToday,
+    visitorPaymentsToday,
     maxPaymentsPerDay: MAX_PAYMENTS_PER_DAY,
     governor: governor(),
     chain: {

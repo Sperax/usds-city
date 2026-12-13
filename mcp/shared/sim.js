@@ -27,6 +27,8 @@ const MAX_LINE = 3;
 const COUNTER = 1.45;
 const LINE_GAP = 0.8;
 /** How much visitors favour each stall when they write their shopping list. */
+/** Emotes a conversation may carry, as animation names the client knows. */
+const EMOTE_ANIM = { talk: 'chat', laugh: 'laugh', nod: 'nod', shrug: 'shrug', wave: 'wave', point: 'point', think: 'think', cheer: 'cheer', facepalm: 'facepalm', dance: 'dance', phone: 'phone', sigh: 'sigh' };
 const VISITOR_TASTE = { coffee: 3, bakery: 3, fruit: 2, florist: 2, busker: 1.5, dj: 1.5, barber: 1, chess: 1 };
 
 /** Small seeded RNG so a world can be replayed from its seed. */
@@ -64,9 +66,13 @@ export class CitySim {
    * @param {(visitor, price: number, phase) => {ok: boolean, reason?: string}} opts.visitors.canPay
    * @param {(visitor, seller, service) => Promise<{tx: string}>} opts.visitors.pay
    * @param {() => number} [opts.visitors.budget] USDs a new visitor arrives with
+   * @param {(a, b, ctx) => Promise<{lines: {speaker: string, text: string, emote?: string}[], intents?: object[]}>} [opts.converse]
+   *   Optional: what two residents say when they stop to talk. The lines come back as a 'talk' event;
+   *   a failure or no hook leaves the chat silent. Intents are not acted on: money only moves through pay().
    */
-  constructor({ pay, canPay, seed = 402, startHour = 17.5, visitors = null }) {
+  constructor({ pay, canPay, seed = 402, startHour = 17.5, visitors = null, converse = null }) {
     this.pay = pay;
+    this.converse = converse;
     this.canPay = canPay;
     this.rand = mulberry32(seed);
     this.simSeconds = startHour * SIM_SECONDS_PER_HOUR;
@@ -249,11 +255,19 @@ export class CitySim {
 
   timed(a, dt) {
     a.timer -= dt;
+    if (a.script && a.state === 'chat') {
+      // Whoever is speaking plays their line's emote; the listener listens.
+      const s = a.script;
+      s.t += dt;
+      const line = s.steps.find((x) => s.t >= x.at && s.t < x.until);
+      a.anim = line ? (line.speaker === a.id ? line.anim : 'idle') : 'chat';
+    }
     if (a.onTick) a.onTick(dt);
     if (a.timer <= 0) {
       const done = a.onDone;
       a.onTick = null;
       a.onDone = null;
+      a.script = null;
       a.state = 'decide';
       if (done) done();
     }
@@ -397,6 +411,36 @@ export class CitySim {
       }
     };
     this.emit('chat', { a: a.id, b: b.id });
+    if (this.converse) this.talk(a, b);
+  }
+
+  /** Ask the host what the pair says, and keep them talking long enough to say it. */
+  talk(a, b) {
+    const place = a.stall ? stallById[a.stall]?.name : dist(a, FIRE_PIT) < 3 ? 'the fire pit' : 'the square';
+    const ctx = { place, hour: Math.round(this.hour * 100) / 100, needs: { [a.id]: { ...a.needs }, [b.id]: { ...b.needs } } };
+    Promise.resolve()
+      .then(() => this.converse(a, b, ctx))
+      .then((res) => {
+        const lines = Array.isArray(res?.lines) ? res.lines.slice(0, 8).filter((l) => l && typeof l.text === 'string') : [];
+        if (!lines.length || a.partner !== b.id || b.partner !== a.id) return;
+        const clean = lines.map((l) => ({ speaker: String(l.speaker), text: l.text.slice(0, 240), emote: l.emote ? String(l.emote) : undefined }));
+        const { lines: _l, ...extra } = res;
+        this.emit('talk', { ...extra, a: a.id, b: b.id, lines: clean });
+        // Pace: about 1.2 s + 0.06 s a character per line, as the speech bubbles show them.
+        let at = 0;
+        const script = clean.map((l) => {
+          const len = 1.2 + 0.06 * l.text.length;
+          const step = { at, until: at + len, speaker: l.speaker, anim: EMOTE_ANIM[l.emote] || 'chat' };
+          at += len;
+          return step;
+        });
+        for (const x of [a, b]) {
+          if (x.state !== 'chat' && x.state !== 'pause') continue;
+          x.script = { t: 0, steps: script };
+          if (x.timer < at + 1) x.timer = at + 1;
+        }
+      })
+      .catch(() => {});
   }
 
   firePit(a) {

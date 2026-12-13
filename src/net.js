@@ -61,16 +61,20 @@ function startOffline(handlers) {
   handlers._offline = true;
   const START = 5;
   const INTERVAL = 25;
+  const VISITORS = handlers.visitors ?? 10;
   const balances = Object.fromEntries(AGENTS.map((a) => [a.id, START]));
   const receipts = [];
+  let residentPays = 0;
+  let visitorPays = 0;
   let lastPay = -1e9;
   let inFlight = false;
 
   const state = () => ({
     mode: 'offline',
-    note: 'No world server reachable: this browser is running the simulation itself. No real money moves.',
+    note: `No world server reachable: this browser is running the simulation itself. No real money moves.${VISITORS ? ' Visitors walk in with simulated USDs and shop at the stalls.' : ''}`,
     payIntervalS: INTERVAL,
-    paymentsToday: receipts.length,
+    paymentsToday: residentPays,
+    visitorPaymentsToday: visitorPays,
     governor: inFlight ? 'another payment is settling' : null,
     chain: { apr: null },
     agents: AGENTS.map((a) => ({
@@ -99,8 +103,25 @@ function startOffline(handlers) {
       sim.setBalance(buyer.id, balances[buyer.id]);
       sim.setBalance(seller.id, balances[seller.id]);
       receipts.push({ buyer: buyer.id, seller: seller.id, service: svc.id, label: svc.label, price: svc.price, ok: true, tx: null, mode: 'offline', at: new Date().toISOString() });
+      residentPays++;
       inFlight = false;
       return { tx: null };
+    },
+    // Visitors pay on their own simulated rail, so the residents' rail keeps its pace.
+    visitors: VISITORS > 0 && {
+      count: VISITORS,
+      canPay: (v, price) => (v.balance >= price ? { ok: true } : { ok: false, reason: 'out of USDs' }),
+      pay: async (v, seller, svc) => {
+        await new Promise((r) => setTimeout(r, 1200 + Math.random() * 1200));
+        const p = Number(svc.price);
+        v.balance -= p;
+        balances[seller.id] += p;
+        sim.setBalance(seller.id, balances[seller.id]);
+        receipts.push({ buyer: v.id, buyerName: v.def.name, visitor: true, seller: seller.id, service: svc.id, label: svc.label, price: svc.price, ok: true, tx: null, mode: 'offline', at: new Date().toISOString() });
+        if (receipts.length > 200) receipts.shift();
+        visitorPays++;
+        return { tx: null };
+      },
     },
   });
   for (const a of AGENTS) sim.setBalance(a.id, START);

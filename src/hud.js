@@ -55,7 +55,9 @@ export class Hud {
     $('#note').hidden = !s.note;
     const apr = s.chain?.apr;
     $('#stat-apr').textContent = apr == null ? '—' : `${apr.toFixed(2)}%`;
-    $('#stat-paid').textContent = `${s.paymentsToday ?? 0}`;
+    const visitorPaid = s.visitorPaymentsToday ?? 0;
+    $('#stat-paid').textContent = `${(s.paymentsToday ?? 0) + visitorPaid}`;
+    $('#stat-paid').title = visitorPaid ? `${s.paymentsToday ?? 0} between residents, ${visitorPaid} from visitors` : '';
     $('#stat-rail').textContent = s.governor ? s.governor : 'open';
     $('#stat-gas').textContent = s.chain?.facilitatorEth ? `${Number(s.chain.facilitatorEth).toFixed(5)} ETH` : '—';
     $('#row-gas').hidden = s.mode !== 'live';
@@ -151,7 +153,8 @@ export class Hud {
 
   feedRow(r, pendingKey) {
     const li = document.createElement('li');
-    const who = `<b>${esc(this.names[r.buyer] || r.buyer)}</b> → <b>${esc(this.names[r.seller] || r.seller)}</b>`;
+    const buyer = this.names[r.buyer] || r.buyerName || r.buyer;
+    const who = `<b>${esc(buyer)}</b>${r.visitor ? '<small class="vis">visitor</small>' : ''} → <b>${esc(this.names[r.seller] || r.seller)}</b>`;
     let status;
     if (pendingKey) status = '<span class="st pending">settling…</span>';
     else if (!r.ok) status = `<span class="st fail" title="${esc(r.error)}">failed</span>`;
@@ -178,7 +181,7 @@ export class Hud {
       if (e.type === 'pay:ok' && this.state) {
         const p = Number(e.price);
         for (const a of this.state.agents) {
-          if (a.id === e.buyer) a.balance = String(Number(a.balance) - p);
+          if (a.id === e.buyer && !e.visitor) a.balance = String(Number(a.balance) - p);
           if (a.id === e.seller) a.balance = String(Number(a.balance) + p);
         }
       }
