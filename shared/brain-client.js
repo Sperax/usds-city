@@ -29,6 +29,8 @@ export const PERSONAS = {
 
 const MEMORY = 12;
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+// Visitor slots keep their id (v0, v1, …) for every new arrival and count arrivals in gen.
+const genOf = (x) => x?.gen ?? 0;
 
 function hourText(h) {
   if (h == null || !Number.isFinite(Number(h))) return '';
@@ -58,6 +60,7 @@ export function createBrain(opts = {}) {
   const thoughts = new Map(); // id → string
   const affinity = new Map(); // pair → number
   const recent = []; // square-wide happenings
+  const people = new Map(); // id → { ref, gen }: the sim agent last seen under this id
   let inFlight = 0;
   let lastAsk = -Infinity;
   let backoffUntil = 0;
@@ -69,6 +72,31 @@ export function createBrain(opts = {}) {
     while (list.length > MEMORY) list.shift();
     memories.set(id, list);
   };
+
+  /** Drop everything known about whoever held this id: their memories, thought and relationships. */
+  function forget(id) {
+    memories.delete(id);
+    thoughts.delete(id);
+    for (const k of [...affinity.keys()]) {
+      const [x, y] = k.split('|');
+      if (x === id || y === id) affinity.delete(k);
+    }
+    people.delete(id);
+  }
+
+  /** A new person under a known id (a visitor slot's next arrival) starts with a blank slate. */
+  function track(x) {
+    const seen = people.get(x.id);
+    if (seen && seen.gen !== genOf(x)) forget(x.id);
+    people.set(x.id, { ref: x, gen: genOf(x) });
+  }
+
+  /** Before reading by id: the agent object is updated in place, so a changed gen means a new arrival. */
+  function current(id) {
+    const seen = people.get(id);
+    if (seen && genOf(seen.ref) !== seen.gen) forget(id);
+    return id;
+  }
 
   function person(x) {
     const def = x.def || x;
@@ -91,16 +119,16 @@ export function createBrain(opts = {}) {
     if (inFlight >= maxInFlight || now - lastAsk < minGapMs || now < backoffUntil) return null;
     inFlight++;
     lastAsk = now;
+    // One deadline for the request and the body read.
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
       const res = await doFetch(`${url.replace(/\/$/, '')}/converse`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
         ...(ctrl ? { signal: ctrl.signal } : {}),
       });
-      if (timer) clearTimeout(timer);
       if (res.status === 429 || res.status >= 500) backoffUntil = Date.now() + (res.status === 429 ? 30000 : 10000);
       if (!res.ok) return null;
       const j = await res.json();
@@ -109,12 +137,16 @@ export function createBrain(opts = {}) {
       backoffUntil = Date.now() + 8000;
       return null;
     } finally {
+      if (timer) clearTimeout(timer);
       inFlight--;
     }
   }
 
   /** Write a conversation between sim agents a and b. Never rejects. */
   async function converse(a, b, ctx = {}) {
+    track(a);
+    track(b);
+    const gens = [genOf(a), genOf(b)];
     const key = pairKey(a.id, b.id);
     const body = {
       a: person(a),
@@ -133,6 +165,11 @@ export function createBrain(opts = {}) {
       stats.scripted++;
     }
     stats.source = conv.source || 'llm';
+    const result = (aff) => ({ topic: conv.topic, lines: conv.lines, intents: conv.intents || [], thoughts: conv.thoughts || {}, affinity: aff, source: conv.source || 'llm' });
+
+    // Someone left while the LLM was writing (their slot may already hold the next visitor):
+    // the talk never happened, so nobody remembers it.
+    if (genOf(a) !== gens[0] || genOf(b) !== gens[1]) return result(affinity.get(key) || 0);
 
     // Remember it on both sides, and let the pair's feelings move.
     const aff = Math.max(-100, Math.min(100, (affinity.get(key) || 0) + (Number(conv.affinity) || 0)));
@@ -144,7 +181,7 @@ export function createBrain(opts = {}) {
     recent.push(`${body.a.name} and ${body.b.name} talked about ${conv.topic}`);
     while (recent.length > 10) recent.shift();
 
-    return { topic: conv.topic, lines: conv.lines, intents: conv.intents || [], thoughts: conv.thoughts || {}, affinity: aff, source: conv.source || 'llm' };
+    return result(aff);
   }
 
   return {
@@ -155,10 +192,13 @@ export function createBrain(opts = {}) {
       recent.push(text);
       while (recent.length > 10) recent.shift();
     },
-    memoriesOf: (id) => [...(memories.get(id) || [])],
-    thoughtOf: (id) => thoughts.get(id) || null,
-    affinityOf: (a, b) => affinity.get(pairKey(a, b)) || 0,
+    forget,
+    memoriesOf: (id) => [...(memories.get(current(id)) || [])],
+    thoughtOf: (id) => thoughts.get(current(id)) || null,
+    affinityOf: (a, b) => affinity.get(pairKey(current(a), current(b))) || 0,
     relationshipsOf(id) {
+      current(id);
+      for (const other of [...people.keys()]) current(other);
       const out = [];
       for (const [k, v] of affinity) {
         const [x, y] = k.split('|');

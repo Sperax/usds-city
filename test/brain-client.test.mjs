@@ -48,3 +48,64 @@ test('falls back to scripted talk on errors and backs off, never rejects', async
 	const offline = createBrain({ url: null });
 	assert.equal((await offline.converse(mara, theo)).source, 'scripted');
 });
+
+const reply = (a, b) => ({ topic: 'the night', lines: [{ speaker: a, text: 'Busy tonight.', emote: 'talk' }, { speaker: b, text: 'Always is.', emote: 'nod' }], intents: [], thoughts: { [b]: 'Nice person.' }, affinity: 5, source: 'workers-ai:test' });
+
+test('a new visitor in a reused slot starts with a blank slate', async () => {
+	const fetch = async (url, init) => {
+		const body = JSON.parse(init.body);
+		return { ok: true, status: 200, json: async () => reply(body.a.id, body.b.id) };
+	};
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch, minGapMs: 0 });
+	const v = { id: 'v3', visitor: true, gen: 1, def: { name: 'Jonas', visitor: true }, needs: {}, balance: 2 };
+	await brain.converse(mara, v);
+	assert.equal(brain.thoughtOf('v3'), 'Nice person.');
+	assert.equal(brain.affinityOf('mara', 'v3'), 5);
+	assert.equal(brain.memoriesOf('v3').length, 1);
+
+	// Jonas leaves; the sim restyles the same object for the next arrival.
+	v.gen = 2;
+	v.def = { name: 'Aylin', visitor: true };
+	assert.equal(brain.thoughtOf('v3'), null, 'read accessors see the new arrival');
+	assert.deepEqual(brain.memoriesOf('v3'), []);
+	assert.equal(brain.affinityOf('mara', 'v3'), 0);
+	assert.deepEqual(brain.relationshipsOf('mara'), []);
+	assert.match(brain.memoriesOf('mara')[0], /Jonas/, 'Mara still remembers Jonas');
+
+	let sent;
+	const brain2 = createBrain({ url: 'https://brain.test/brain', fetch: async (u, init) => { sent = JSON.parse(init.body); return fetch(u, init); }, minGapMs: 0 });
+	const w = { id: 'v1', visitor: true, gen: 1, def: { name: 'Jonas', visitor: true } };
+	await brain2.converse(w, theo);
+	w.gen = 2;
+	w.def = { name: 'Aylin', visitor: true };
+	await brain2.converse(w, theo);
+	assert.deepEqual(sent.a.memories, [], 'the prompt carries no memories of the previous visitor');
+	assert.equal(sent.a.name, 'Aylin');
+});
+
+test('a reply that arrives after someone left is not remembered', async () => {
+	const v = { id: 'v2', visitor: true, gen: 4, def: { name: 'Jonas', visitor: true } };
+	const fetch = async (url, init) => {
+		const body = JSON.parse(init.body);
+		v.gen = 5; // the visitor walked off while the LLM was writing
+		return { ok: true, status: 200, json: async () => reply(body.a.id, body.b.id) };
+	};
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch, minGapMs: 0 });
+	const c = await brain.converse(mara, v);
+	assert.equal(c.lines.length, 2, 'the caller still gets the reply and decides to drop it');
+	assert.deepEqual(brain.memoriesOf('mara'), []);
+	assert.deepEqual(brain.memoriesOf('v2'), []);
+	assert.equal(brain.thoughtOf('v2'), null);
+	assert.equal(brain.affinityOf('mara', 'v2'), 0);
+});
+
+test('the request timeout also covers reading the body', { timeout: 3000 }, async () => {
+	const fetch = async (url, init) => ({
+		ok: true,
+		status: 200,
+		json: () => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+	});
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch, minGapMs: 0, timeoutMs: 20 });
+	const c = await brain.converse(mara, theo);
+	assert.equal(c.source, 'scripted');
+});
