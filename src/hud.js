@@ -126,7 +126,12 @@ export class Hud {
 
   renderDetail(snap) {
     const a = this.state.agents.find((x) => x.id === this.selected);
-    if (!a) return;
+    if (!a) {
+      // Visitors are not on the roster: show who they are and what they are up to.
+      const v = this.visitorInfo?.(this.selected);
+      $('#detail-body').innerHTML = v ? `<h2>${esc(v.name)} <small>${esc(v.role || 'Visitor')}</small></h2><p class="doing-now">${esc(snap?.act || v.act || '')}</p>` : '';
+      return;
+    }
     const { bal } = this.displayBalance(a);
     const live = this.state.mode === 'live';
     const svc = a.service;

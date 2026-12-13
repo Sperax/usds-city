@@ -6,6 +6,10 @@ import { Resident } from './residents.js';
 import { PaymentFx } from './fx.js';
 import { Hud } from './hud.js';
 import { connect } from './net.js';
+import { Bubbles } from './bubbles.js';
+import { Overheard } from './overheard.js';
+import { Mind } from './mind.js';
+import { addNightlife } from './nightlife.js';
 import { AGENTS, visitorLook } from '../shared/world.js';
 
 const container = document.getElementById('world');
@@ -29,9 +33,29 @@ let follow = null;
 
 function select(id) {
   hud.select(id);
-  follow = id ? residents.get(id) : null;
+  follow = id ? residents.get(id) || visitors.get(id) || null : null;
   for (const r of residents.values()) r.ring.visible = r.info.id === id;
+  for (const v of visitors.values()) v.ring.visible = v.info.id === id;
 }
+
+// ── Conversations and nightlife: speech bubbles, the Overheard log, the mind panel ──
+const person = (id) => residents.get(id) || visitors.get(id);
+const nameOf = (id) => (id === 'you' ? 'You' : person(id)?.info?.name || hud.names?.[id] || id);
+const bubbles = new Bubbles(person);
+const overheard = new Overheard({ nameOf, onSelect: (id) => select(id) });
+const mind = new Mind({ nameOf, onSelect: (id) => select(id) });
+let night = null;
+hud.visitorInfo = (id) => visitors.get(id)?.info;
+bubbles.onLine = (q) => overheard.line(q);
+function conversationEvent(e) {
+  if (e.type === 'chat') bubbles.typing(e.a, e.b);
+  else if (e.type === 'talk') {
+    overheard.begin(e);
+    bubbles.play(e);
+  } else if (e.type === 'treat') overheard.note(`${e.fromName || nameOf(e.from)} treated ${e.toName || nameOf(e.to)} to ${e.label}${e.price ? ` (${e.price} USDs)` : ''}`);
+  else if (e.type === 'gift') overheard.note(`${nameOf(e.from)} gave ${nameOf(e.to)} a bouquet`);
+}
+// ── end conversations and nightlife ──
 hud.onSelect = select;
 view.renderer.domElement.addEventListener('dblclick', () => select(null));
 // Grabbing the view by hand stops following.
@@ -45,6 +69,7 @@ async function boot() {
   progress('Setting up the stalls…');
   const square = await buildSquare(view.scene);
   fire = square.fire;
+  night = addNightlife(view.scene);
   progress('Waking the residents…');
   for (const def of AGENTS) {
     const r = new Resident(def, view.scene, view.renderer);
@@ -63,8 +88,10 @@ async function boot() {
     },
     onSnap: (snap) => applySnap(snap, false),
     onState: (state) => hud.setState(state),
+    onBrain: (brain) => mind.setBrain(brain),
     onEvent(e) {
       hud.event(e);
+      conversationEvent(e);
       const a = residents.get(e.buyer) || visitors.get(e.buyer);
       const b = residents.get(e.seller);
       if (!a || !b) return;
@@ -97,11 +124,13 @@ function applyVisitors(list) {
   const here = new Set();
   for (const s of list) {
     here.add(s.id);
+    snapById.set(s.id, s);
     const info = { id: s.id, ...visitorLook(s.slot, s.seed), role: 'Visitor' };
     let v = visitors.get(s.id);
     if (!v) {
       v = new Resident(info, view.scene, view.renderer, { visitor: true });
       v.seed = s.seed;
+      v.onSelect = (res) => select(res.info.id);
       visitors.set(s.id, v);
       // load() dresses the body from the latest look, even if someone new arrived meanwhile.
       v.load().catch((e) => console.warn(e.message));
@@ -130,6 +159,7 @@ if (capture) {
       for (const r of residents.values()) r.update(1 / 30);
       for (const v of visitors.values()) v.update(1 / 30);
       fire?.userData.update?.(i / 30);
+      night?.update(i / 30 + 0.2);
       view.controls.update();
       view.composer.render(1 / 30);
     }
@@ -145,6 +175,8 @@ function frame() {
   for (const r of residents.values()) r.update(dt);
   for (const v of visitors.values()) if (v.group.visible) v.update(dt);
   fire?.userData.update?.(t);
+  night?.update(t);
+  bubbles.update(dt);
   fx.update(dt);
   if (follow) {
     followTarget.set(follow.pos.x, 1.15, follow.pos.z);
@@ -157,6 +189,7 @@ function frame() {
   if (hudTimer > 0.1) {
     hudTimer = 0;
     hud.tick(snapById);
+    mind.render(hud.selected);
   }
   requestAnimationFrame(frame);
 }
