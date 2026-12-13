@@ -12,7 +12,11 @@
 		"PAYTO_BASE": "0x4022D44356c103C67FD5c3C7E2a04A2aA14B5bb1",
 		"PAYTO_SOLANA": "usdvcwRAarxvdxdvxRu7sCFuZs3HQwc9zrpr4AjJSgE",
 		// The Workers free plan allows about 10 ms of CPU per request, so hosted runs stay short.
-		"SIM_MAX_HOURS": "2"
+		"SIM_MAX_HOURS": "2",
+		// Arbitrum's public RPC rate-limits Cloudflare's shared IPs: send ordinary reads elsewhere first.
+		"ARBITRUM_RPC_URL": "https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc",
+		// Rebase logs need wide eth_getLogs ranges; Tenderly's public gateway allows them from Cloudflare.
+		"ARBITRUM_LOGS_RPC_URL": "https://arbitrum.gateway.tenderly.co,https://arb1.arbitrum.io/rpc"
 	},
 	// API keys shared by all nirholas agent APIs (only SHA-256 hashes are stored)
 	"kv_namespaces": [{ "binding": "API_KEYS", "id": "d60dd6defec649c687f38e13825d472f" }],

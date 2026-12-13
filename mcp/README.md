@@ -48,7 +48,8 @@ Resources: `usds-city://world`, `usds-city://guide`, `usds-city://residents/{id}
 | Variable | Default | |
 |---|---|---|
 | `USDS_CITY_SERVER` | | Default world server for `get_world_state` and `get_receipts`, e.g. `http://127.0.0.1:8402` |
-| `ARBITRUM_RPC_URL` | `https://arb1.arbitrum.io/rpc` | Comma-separate several to fail over |
+| `ARBITRUM_RPC_URL` | `https://arb1.arbitrum.io/rpc,https://arbitrum-one-rpc.publicnode.com` | Reads (`eth_call`, blocks); comma-separated, tried in order |
+| `ARBITRUM_LOGS_RPC_URL` | `https://arb1.arbitrum.io/rpc,https://arbitrum.gateway.tenderly.co` | Rebase-log queries for `get_usds_apr`; needs wide `eth_getLogs` ranges |
 | `SIM_MAX_HOURS` | `168` | Longest `simulate_city` run in simulated hours |
 | `USDS_CITY_TIMEOUT_MS` | `10000` | Per-request timeout |
 

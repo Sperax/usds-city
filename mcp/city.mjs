@@ -312,23 +312,37 @@ const TOTAL_SUPPLY_UPDATED = '0x99e56f783b536ffacf422d59183ea321dd80dcd6d23daa13
 const SEL_BALANCE_OF = '0x70a08231';
 const SEL_CREDITS_BALANCE_OF = '0xf9854bfc';
 
-const rpcUrls = () => (env('ARBITRUM_RPC_URL') || 'https://arb1.arbitrum.io/rpc').split(',').map((s) => s.trim()).filter(Boolean);
+// eth_call, blocks and the head go to ARBITRUM_RPC_URL (failing over in order).
+// Rebase logs need a provider that serves wide eth_getLogs ranges; Arbitrum's
+// own public RPC and Tenderly's public gateway allow 10M blocks a query; most
+// free RPCs allow 10 to 100.
+const list = (v) => String(v).split(',').map((s) => s.trim()).filter(Boolean);
+const rpcUrls = () => list(env('ARBITRUM_RPC_URL') || 'https://arb1.arbitrum.io/rpc,https://arbitrum-one-rpc.publicnode.com');
+const logsUrls = () => list(env('ARBITRUM_LOGS_RPC_URL') || 'https://arb1.arbitrum.io/rpc,https://arbitrum.gateway.tenderly.co');
+const LOG_SPAN = 9_900_000n;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function rpc(method, params) {
+async function rpc(method, params, urls = method === 'eth_getLogs' ? logsUrls() : rpcUrls()) {
 	let last;
-	for (const url of rpcUrls()) {
-		try {
-			const res = await fetch(url, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-				signal: AbortSignal.timeout(TIMEOUT()),
-			});
-			const j = await res.json();
-			if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
-			return j.result;
-		} catch (e) {
-			last = e;
+	for (const url of urls) {
+		// Public RPCs rate-limit shared egress IPs (Cloudflare, CI): back off on 429.
+		for (let attempt = 0; attempt < 3; attempt++) {
+			try {
+				const res = await fetch(url, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+					signal: AbortSignal.timeout(TIMEOUT()),
+				});
+				if (res.status === 429) throw Object.assign(new Error('Too Many Requests'), { retry: true });
+				const j = await res.json();
+				if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+				return j.result;
+			} catch (e) {
+				last = e;
+				if (!e.retry) break;
+				await sleep(700 * 2 ** attempt + Math.random() * 300);
+			}
 		}
 	}
 	throw new UserError(`Arbitrum RPC failed (${method}): ${last?.message || last}`);
@@ -379,10 +393,11 @@ export async function usdsApr(days = 7) {
 	// Arbitrum One makes about 4 blocks a second; refine the start from timestamps.
 	let start = head - BigInt(Math.round(days * 86400 * 4));
 	if (start < 0n) start = 0n;
-	const chunk = 500_000n;
+	// Providers' heads differ by a few blocks: stop the log range a little behind ours.
+	const logHead = head > 64n ? head - 64n : head;
 	const logs = [];
-	for (let from = start; from <= head; from += chunk + 1n) {
-		const to = from + chunk < head ? from + chunk : head;
+	for (let from = start; from <= logHead; from += LOG_SPAN + 1n) {
+		const to = from + LOG_SPAN < logHead ? from + LOG_SPAN : logHead;
 		logs.push(...(await rpc('eth_getLogs', [{ address: USDS.address, topics: [TOTAL_SUPPLY_UPDATED], fromBlock: hex(from), toBlock: hex(to) }])));
 	}
 	const points = [];

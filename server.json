@@ -19,7 +19,8 @@
       "transport": { "type": "stdio" },
       "environmentVariables": [
         { "name": "USDS_CITY_SERVER", "description": "Default world server origin for get_world_state and get_receipts, e.g. http://127.0.0.1:8402.", "format": "string", "isRequired": false },
-        { "name": "ARBITRUM_RPC_URL", "description": "Arbitrum One JSON-RPC URL(s) for USDs reads; comma-separate several to fail over.", "format": "string", "isRequired": false, "default": "https://arb1.arbitrum.io/rpc" },
+        { "name": "ARBITRUM_RPC_URL", "description": "Arbitrum One JSON-RPC URL(s) for USDs reads, tried in order.", "format": "string", "isRequired": false, "default": "https://arb1.arbitrum.io/rpc,https://arbitrum-one-rpc.publicnode.com" },
+        { "name": "ARBITRUM_LOGS_RPC_URL", "description": "JSON-RPC URL(s) for rebase-log queries; must allow wide eth_getLogs ranges.", "format": "string", "isRequired": false, "default": "https://arb1.arbitrum.io/rpc,https://arbitrum.gateway.tenderly.co" },
         { "name": "SIM_MAX_HOURS", "description": "Longest simulate_city run in simulated hours.", "format": "number", "isRequired": false, "default": "168" },
         { "name": "USDS_CITY_TIMEOUT_MS", "description": "Per-request timeout for world-server and RPC calls.", "format": "number", "isRequired": false, "default": "10000" }
       ]
