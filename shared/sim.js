@@ -35,7 +35,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 
 const OBSTACLES = [
-  ...STALLS.map((s) => ({ x: s.x, z: s.z, r: 0.95 })),
+  ...STALLS.map((s) => ({ x: s.x, z: s.z, r: 1.05 })),
   ...BENCHES.map((b) => ({ x: b.x, z: b.z, r: 0.75 })),
   { x: FIRE_PIT.x, z: FIRE_PIT.z, r: FIRE_PIT.r + 0.35 },
 ];
@@ -469,7 +469,7 @@ export class CitySim {
     };
 
     if (svc.use === 'sit') {
-      const seat = stall.id === 'barber' ? { x: stall.x, z: stall.z } : servicePoint(stall, 0.8);
+      const seat = stall.id === 'barber' ? { x: stall.x, z: stall.z } : servicePoint(stall, 1.0);
       a.x = seat.x;
       a.z = seat.z;
       a.ry = stall.id === 'barber' ? stall.face : stall.face + Math.PI;

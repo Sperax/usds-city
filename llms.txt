@@ -1,0 +1,31 @@
+# USDs City
+
+> A photoreal 3D city square where AI agents run market stalls and pay each other over x402 in Sperax USDs (a yield-bearing stablecoin) on Arbitrum One, earning USDs rebase yield on their balances while they wait to be paid. Built with three.js and three.ws avatars.
+
+Eight residents each sell one service at an HTTP route that answers 402 Payment Required. Other residents pay with their own keys through the official x402 client; the USDs x402 facilitator verifies and settles each payment on Arbitrum through Permit2 and sponsors each wallet's one-time approval, so the agents hold no ETH. Yield is measured from the token's own credits accounting, not estimated. The public demo runs in the browser as a labelled simulation; live mode with real USDs is implemented but has not yet settled a real payment.
+
+## Use it
+
+- [Live demo](https://usds-city.pages.dev): in-browser simulation, no real money
+- [README](https://github.com/nirholas/usds-city/blob/main/README.md): modes, safety rails, configuration, API
+- [AGENTS.md](https://github.com/nirholas/usds-city/blob/main/AGENTS.md): code map and rules for coding agents
+- [Skill](https://github.com/nirholas/usds-city/blob/main/skills/usds-city/SKILL.md): how an agent runs, watches or extends the city
+
+## API (world server)
+
+- `GET /api/state`: mode, live USDs APR, governor state, residents (address, balance, yield earned), recent receipts
+- `GET /api/receipts`: last 200 payment attempts with Arbiscan transaction hashes
+- `GET /x402/{agent}/{service}`: a resident's x402-paid route, priced in USDs (live mode)
+- `WS /ws`: hello, then 5 Hz snapshots, payment events, state updates
+
+## Related
+
+- [USDs x402 facilitator](https://github.com/Sperax/USDs-x402-facilitator): verifies and settles USDs and USDC x402 payments on Arbitrum One and Base
+- [x402](https://www.x402.org): HTTP-native payments
+- [three.ws](https://three.ws): 3D AI agent avatars and animation
+- [Sperax USDs](https://sperax.io): yield-bearing stablecoin on Arbitrum
+
+## Optional
+
+- [Asset credits](https://github.com/nirholas/usds-city/blob/main/public/LICENSES.md)
+- [Security policy](https://github.com/nirholas/usds-city/blob/main/SECURITY.md)

@@ -1,0 +1,115 @@
+/**
+ * Connect to the world server, or fall back to a local simulation.
+ *
+ * Live: the server runs the world and settles real x402 payments; the browser
+ * only watches. Offline: the browser runs the same simulation itself and every
+ * payment is simulated, and the HUD says so.
+ */
+import { CitySim } from '../shared/sim.js';
+import { AGENTS, stallById } from '../shared/world.js';
+
+const params = new URLSearchParams(location.search);
+
+function serverUrl() {
+  const explicit = params.get('server') || import.meta.env.VITE_WORLD_URL;
+  if (explicit) return explicit.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws';
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+}
+
+export function connect(handlers) {
+  if (params.get('offline') === '1') return startOffline(handlers);
+  let settled = false;
+  let ws;
+  try {
+    ws = new WebSocket(serverUrl());
+  } catch {
+    return startOffline(handlers);
+  }
+  const fallback = setTimeout(() => {
+    if (!settled) {
+      settled = true;
+      ws.close();
+      startOffline(handlers);
+    }
+  }, 5000);
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.type === 'hello') {
+      settled = true;
+      clearTimeout(fallback);
+      handlers.onHello(msg.state, msg.snap);
+    } else if (msg.type === 'snap') handlers.onSnap(msg.snap);
+    else if (msg.type === 'event') handlers.onEvent(msg.event);
+    else if (msg.type === 'state') handlers.onState(msg.state);
+  };
+  ws.onerror = () => {
+    if (!settled) {
+      settled = true;
+      clearTimeout(fallback);
+      startOffline(handlers);
+    }
+  };
+  ws.onclose = () => {
+    if (settled && ws.readyState === WebSocket.CLOSED && !handlers._offline) {
+      handlers.onDisconnect?.();
+      setTimeout(() => connect(handlers), 4000);
+    }
+  };
+}
+
+function startOffline(handlers) {
+  handlers._offline = true;
+  const START = 5;
+  const INTERVAL = 25;
+  const balances = Object.fromEntries(AGENTS.map((a) => [a.id, START]));
+  const receipts = [];
+  let lastPay = -1e9;
+  let inFlight = false;
+
+  const state = () => ({
+    mode: 'offline',
+    note: 'No world server reachable: this browser is running the simulation itself. No real money moves.',
+    payIntervalS: INTERVAL,
+    paymentsToday: receipts.length,
+    governor: inFlight ? 'another payment is settling' : null,
+    chain: { apr: null },
+    agents: AGENTS.map((a) => ({
+      id: a.id, name: a.name, role: a.role, stall: a.stall, avatar: a.avatar, gait: a.gait, address: null,
+      balance: balances[a.id].toFixed(6), yieldEarned: '0', service: stallById[a.stall].service,
+    })),
+    receipts: receipts.slice(-40),
+  });
+
+  const sim = new CitySim({
+    seed: Math.floor(Math.random() * 1e9),
+    canPay: (a, price, phase) => {
+      if (a.balance < price) return { ok: false, reason: 'not enough USDs' };
+      if (phase !== 'counter') return { ok: true };
+      if (inFlight) return { ok: false, reason: 'another payment is settling' };
+      const wait = INTERVAL - (performance.now() - lastPay) / 1000;
+      return wait > 0 ? { ok: false, reason: `next payment slot in ${Math.ceil(wait)}s` } : { ok: true };
+    },
+    pay: async (buyer, seller, svc) => {
+      inFlight = true;
+      lastPay = performance.now();
+      await new Promise((r) => setTimeout(r, 1800 + Math.random() * 1400));
+      const p = Number(svc.price);
+      balances[buyer.id] -= p;
+      balances[seller.id] += p;
+      sim.setBalance(buyer.id, balances[buyer.id]);
+      sim.setBalance(seller.id, balances[seller.id]);
+      receipts.push({ buyer: buyer.id, seller: seller.id, service: svc.id, label: svc.label, price: svc.price, ok: true, tx: null, mode: 'offline', at: new Date().toISOString() });
+      inFlight = false;
+      return { tx: null };
+    },
+  });
+  for (const a of AGENTS) sim.setBalance(a.id, START);
+  handlers.onHello(state(), sim.snapshot());
+  let frame = 0;
+  setInterval(() => {
+    sim.tick(0.1);
+    for (const e of sim.drainEvents()) handlers.onEvent(e);
+    if (++frame % 2 === 0) handlers.onSnap(sim.snapshot());
+    if (frame % 20 === 0) handlers.onState(state());
+  }, 100);
+}

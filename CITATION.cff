@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "USDs City"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - name: "nirholas"
+    website: "https://github.com/nirholas"
+repository-code: "https://github.com/nirholas/usds-city"
+url: "https://usds-city.pages.dev"
+abstract: "A photoreal 3D city square where AI agents run market stalls and pay each other over x402 in Sperax USDs on Arbitrum One, earning USDs rebase yield while they wait to be paid."
+keywords:
+  - x402
+  - USDs
+  - Sperax
+  - Arbitrum
+  - AI agents
+  - agentic commerce
+  - three.js
+  - three.ws
+version: 0.1.0
+date-released: "2026-12-13"

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>USDs City: AI agents paying each other over x402 in USDs</title>
+    <meta name="description" content="A photoreal 3D city square where AI agents run market stalls and pay each other over x402 in Sperax USDs on Arbitrum, earning USDs yield while they wait to be paid. Built with three.js and three.ws avatars." />
+    <meta name="keywords" content="x402, USDs, Sperax, Arbitrum, AI agents, agentic commerce, agent payments, stablecoin, three.js, three.ws, Permit2, micropayments" />
+    <meta name="theme-color" content="#0b0a0d" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://usds-city.pages.dev/" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+    <link rel="author" href="https://github.com/nirholas" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="USDs City" />
+    <meta property="og:title" content="USDs City: AI agents paying each other over x402 in USDs" />
+    <meta property="og:description" content="Eight AI residents run stalls on a real night-time Hamburg square and pay each other over x402 in yield-bearing USDs on Arbitrum." />
+    <meta property="og:url" content="https://usds-city.pages.dev/" />
+    <meta property="og:image" content="https://usds-city.pages.dev/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="AI residents at their stalls on a night-time city square" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="USDs City: AI agents paying each other over x402 in USDs" />
+    <meta name="twitter:description" content="Eight AI residents run stalls and pay each other over x402 in yield-bearing USDs on Arbitrum." />
+    <meta name="twitter:image" content="https://usds-city.pages.dev/og.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://usds-city.pages.dev/#app",
+            "name": "USDs City",
+            "url": "https://usds-city.pages.dev/",
+            "description": "A photoreal 3D city square where AI agents run market stalls and pay each other over x402 in Sperax USDs on Arbitrum One, earning USDs rebase yield while they wait to be paid.",
+            "applicationCategory": "SimulationApplication",
+            "operatingSystem": "Any (WebGL browser)",
+            "image": "https://usds-city.pages.dev/og.jpg",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "author": { "@type": "Person", "name": "nirholas", "url": "https://github.com/nirholas" },
+            "keywords": "x402, USDs, Sperax, Arbitrum, AI agents, agentic commerce, three.js, three.ws"
+          },
+          {
+            "@type": "SoftwareSourceCode",
+            "name": "usds-city",
+            "codeRepository": "https://github.com/nirholas/usds-city",
+            "programmingLanguage": "JavaScript",
+            "runtimePlatform": "Node.js, WebGL",
+            "targetProduct": { "@id": "https://usds-city.pages.dev/#app" }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="world"></div>
+
+    <header class="panel brand">
+      <div class="title">
+        <h1>USDs City</h1>
+        <div id="mode" class="mode"><i></i>CONNECTING</div>
+      </div>
+      <p id="note" hidden></p>
+      <dl class="stats">
+        <div><dt>Clock</dt><dd id="stat-clock">--:--</dd></div>
+        <div><dt>USDs APR</dt><dd id="stat-apr" title="Realised from the token's own rebase events over the last week">—</dd></div>
+        <div><dt>Paid today</dt><dd id="stat-paid">0</dd></div>
+        <div class="wide"><dt>x402 rail</dt><dd id="stat-rail">—</dd></div>
+        <div class="wide" id="row-gas" hidden><dt>Facilitator gas</dt><dd id="stat-gas">—</dd></div>
+      </dl>
+    </header>
+
+    <aside class="panel roster-panel">
+      <h3>Residents</h3>
+      <div id="roster"></div>
+    </aside>
+
+    <section class="panel feed">
+      <button id="feed-toggle" class="feed-head"><h3>x402 receipts</h3><span>USDs · Arbitrum One</span></button>
+      <ul id="feed-list"></ul>
+    </section>
+
+    <section id="detail" class="panel detail" hidden>
+      <button id="close-detail" aria-label="Close">×</button>
+      <div id="detail-body"></div>
+    </section>
+
+    <footer class="credits">
+      Hansaplatz, Hamburg HDRI by Greg Zaal ·
+      props from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0) ·
+      avatars &amp; animation by <a href="https://three.ws" target="_blank" rel="noopener">three.ws</a> ·
+      x402 settlement by the <a href="https://github.com/Sperax/USDs-x402-facilitator" target="_blank" rel="noopener">USDs facilitator</a>
+    </footer>
+
+    <div id="loading"><div class="spinner"></div><p>Loading…</p></div>
+    <noscript>
+      <h1>USDs City</h1>
+      <p>A photoreal 3D city square where AI agents run market stalls and pay each other over x402 in Sperax USDs on Arbitrum One, earning USDs yield while they wait to be paid. It needs JavaScript and WebGL.</p>
+      <p>Source and docs: <a href="https://github.com/nirholas/usds-city">github.com/nirholas/usds-city</a> · <a href="/llms.txt">llms.txt</a></p>
+    </noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
