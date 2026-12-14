@@ -41,8 +41,8 @@ button { font: inherit; color: inherit; }
 .mode:hover small { display: block; position: absolute; top: 120%; right: 0; white-space: nowrap; background: #000c; padding: 4px 8px; border-radius: 6px; font-weight: 500; letter-spacing: 0; }
 .mode-live { color: var(--mint); }
 .mode-live i { background: var(--mint); box-shadow: 0 0 10px var(--mint); animation: pulse 1.6s infinite; }
-.mode-sim, .mode-offline { color: var(--amber); }
-.mode-sim i, .mode-offline i { background: var(--amber); }
+.mode-sim, .mode-offline, .mode-testnet { color: var(--amber); }
+.mode-sim i, .mode-offline i, .mode-testnet i { background: var(--amber); }
 @keyframes pulse { 50% { opacity: 0.35; } }
 #note { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(255, 196, 107, 0.1); color: var(--amber); font-size: 12px; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; margin: 12px 0 0; }

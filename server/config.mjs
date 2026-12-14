@@ -7,6 +7,7 @@
  */
 import { isAddress, parseEther } from 'viem';
 import { join } from 'node:path';
+import { NETWORKS } from './networks.mjs';
 
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
@@ -54,16 +55,21 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
   if (!['sim', 'live'].includes(modeRaw)) problems.push(`WORLD_MODE=${JSON.stringify(get('WORLD_MODE'))}: expected sim or live`);
   const mode = modeRaw === 'live' ? 'live' : 'sim';
 
+  const networkId = (get('NETWORK') ?? 'arbitrum').toLowerCase();
+  if (!NETWORKS[networkId]) problems.push(`NETWORK=${JSON.stringify(get('NETWORK'))}: expected ${Object.keys(NETWORKS).join(' or ')}`);
+  const net = NETWORKS[networkId] ?? NETWORKS.arbitrum;
+
   const facilitatorAddress = get('FACILITATOR_ADDRESS') ?? '';
   if (facilitatorAddress && !isAddress(facilitatorAddress)) problems.push(`FACILITATOR_ADDRESS: ${JSON.stringify(facilitatorAddress)} is not an address`);
 
   const minFacilitatorEth = decimal('MIN_FACILITATOR_ETH', '0.0004');
   const config = {
     mode,
+    network: net,
     port: num('PORT', 8402, { min: 1, max: 65535, int: true }),
     stateDir: get('STATE_DIR') ?? join(cwd, 'state'),
     keysFile: get('KEYS_FILE') ?? join(cwd, 'keys', 'agents.env'),
-    rpcUrls: urls('ARBITRUM_RPC_URL', 'https://arb1.arbitrum.io/rpc'),
+    rpcUrls: urls('ARBITRUM_RPC_URL', net.rpc),
     facilitatorUrl: urls('FACILITATOR_URL', 'http://127.0.0.1:3402')[0],
     facilitatorAddress,
     payMinIntervalS: num('PAY_MIN_INTERVAL_S', 120, { min: 0, max: 86_400 }),

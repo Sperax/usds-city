@@ -23,11 +23,10 @@ import { cors } from 'hono/cors';
 import { WebSocketServer } from 'ws';
 import { createPublicClient, fallback, formatEther, http, parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { arbitrum } from 'viem/chains';
 import { CitySim } from '../shared/sim.js';
 import { createBrain } from '../shared/brain-client.js';
 import { AGENTS, stallById } from '../shared/world.js';
-import { accountYield, fromAtomic, readApr, readCreditsState, readNetFlow, toAtomic } from './usds.mjs';
+import { accountYield, fromAtomic, readApr, readCreditsState, readNetFlow, readTokenBalance, toAtomic } from './usds.mjs';
 import { makeBuyers, mountSellers, payOverX402 } from './x402.mjs';
 import { loadConfig } from './config.mjs';
 import { dayKey, loadReceipts } from './receipts.mjs';
@@ -42,6 +41,12 @@ try {
   process.exit(1);
 }
 const MODE = cfg.mode;
+const NET = cfg.network;
+/** Live balances are in the network's asset; simulated ones are 18-decimal USDs. */
+const DECIMALS = MODE === 'live' ? NET.asset.decimals : 18;
+const SYMBOL = MODE === 'live' ? NET.asset.symbol : 'USDs';
+const fmt = (atomic) => fromAtomic(atomic, DECIMALS);
+const atom = (amount) => toAtomic(amount, DECIMALS);
 const PORT = cfg.port;
 const STATE_DIR = cfg.stateDir;
 const KEYS_FILE = cfg.keysFile;
@@ -65,7 +70,7 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // ── Chain ───────────────────────────────────────────────────────
 
-const publicClient = createPublicClient({ chain: arbitrum, transport: fallback(RPC_URLS.map((u) => http(u, { timeout: 20_000 }))) });
+const publicClient = createPublicClient({ chain: NET.chain, transport: fallback(RPC_URLS.map((u) => http(u, { timeout: 20_000 }))) });
 
 function loadWallets() {
   if (MODE !== 'live') {
@@ -107,6 +112,13 @@ function saveYield() {
 
 async function snapshotAgent(id) {
   const m = money[id];
+  if (!NET.asset.rebasing) {
+    // A plain token (test USDC) earns no yield: the balance is all there is.
+    const { balance } = await readTokenBalance(publicClient, NET.asset, wallets[id].address);
+    m.balance = balance;
+    sim.setBalance(id, Number(fmt(balance)));
+    return;
+  }
   const next = await readCreditsState(publicClient, wallets[id].address);
   if (m.snap) {
     let acct = accountYield(m.snap, next);
@@ -115,7 +127,7 @@ async function snapshotAgent(id) {
   }
   m.snap = next;
   m.balance = next.balance;
-  sim.setBalance(id, Number(fromAtomic(next.balance)));
+  sim.setBalance(id, Number(fmt(next.balance)));
 }
 
 let refreshing = false;
@@ -136,6 +148,8 @@ async function refreshChain() {
 }
 
 async function refreshApr() {
+  // The APR is a USDs figure, read from its rebases on Arbitrum One; a testnet has none.
+  if (NET.testnet && MODE === 'live') return;
   try {
     Object.assign(chainInfo, await readApr(publicClient));
   } catch (e) {
@@ -202,11 +216,11 @@ async function pay(buyer, seller, service) {
       receipt = await payOverX402({ buyers, origin: ORIGIN, buyerId: buyer.id, sellerId: seller.id, serviceId: service.id });
     } else {
       await new Promise((r) => setTimeout(r, 1800 + Math.random() * 1500));
-      const amt = toAtomic(service.price);
+      const amt = atom(service.price);
       money[buyer.id].balance -= amt;
       money[seller.id].balance += amt;
-      sim.setBalance(buyer.id, Number(fromAtomic(money[buyer.id].balance)));
-      sim.setBalance(seller.id, Number(fromAtomic(money[seller.id].balance)));
+      sim.setBalance(buyer.id, Number(fmt(money[buyer.id].balance)));
+      sim.setBalance(seller.id, Number(fmt(money[seller.id].balance)));
       receipt = { tx: null, network: 'simulated' };
     }
     paymentsToday++;
@@ -237,10 +251,10 @@ let visitorDay = dayKey();
 async function visitorPay(visitor, seller, service) {
   if (MODE === 'live') throw new Error('visitors are simulation-only');
   await new Promise((r) => setTimeout(r, 1200 + Math.random() * 1200));
-  const amt = toAtomic(service.price);
+  const amt = atom(service.price);
   visitor.balance -= Number(service.price);
   money[seller.id].balance += amt;
-  sim.setBalance(seller.id, Number(fromAtomic(money[seller.id].balance)));
+  sim.setBalance(seller.id, Number(fmt(money[seller.id].balance)));
   if (dayKey() !== visitorDay) {
     visitorDay = dayKey();
     visitorPaymentsToday = 0;
@@ -269,7 +283,7 @@ const sim = new CitySim({
 if (MODE === 'live' && Number(process.env.VISITORS) > 0) log('VISITORS is ignored in live mode: visitors are simulation-only');
 if (MODE !== 'live') {
   for (const a of AGENTS) {
-    money[a.id].balance = toAtomic(String(SIM_START_BALANCE));
+    money[a.id].balance = atom(String(SIM_START_BALANCE));
     sim.setBalance(a.id, SIM_START_BALANCE);
   }
 }
@@ -281,10 +295,16 @@ app.use('/api/*', cors({ origin: CORS_ORIGINS.includes('*') ? '*' : CORS_ORIGINS
 app.get('/health', (c) => c.json({ ok: true, mode: MODE }));
 
 function publicState() {
-  const simYieldNote = MODE === 'live' ? null : 'Simulated balances. Yield is projected from the live USDs APR, not earned.';
+  const note = MODE !== 'live'
+    ? 'Simulated balances. Yield is projected from the live USDs APR, not earned.'
+    : NET.testnet ? `Testnet: residents pay in test ${NET.asset.symbol} on ${NET.name}. No real money moves.` : null;
   return {
     mode: MODE,
-    note: simYieldNote,
+    note,
+    currency: SYMBOL,
+    network: MODE === 'live'
+      ? { id: NET.id, name: NET.name, caip2: NET.caip2, testnet: NET.testnet, explorer: NET.explorer, asset: { symbol: NET.asset.symbol, address: NET.asset.address, decimals: NET.asset.decimals } }
+      : null,
     payIntervalS: PAY_MIN_INTERVAL_S,
     paymentsToday,
     visitorPaymentsToday,
@@ -306,8 +326,8 @@ function publicState() {
       avatar: a.avatar,
       gait: a.gait,
       address: wallets[a.id].address,
-      balance: fromAtomic(money[a.id].balance),
-      yieldEarned: fromAtomic(money[a.id].yield),
+      balance: fmt(money[a.id].balance),
+      yieldEarned: fmt(money[a.id].yield),
       service: stallById[a.stall].service,
     })),
     receipts: receipts.slice(-40),
@@ -318,8 +338,16 @@ app.get('/api/state', (c) => c.json(publicState()));
 app.get('/api/receipts', (c) => c.json(receipts));
 
 if (MODE === 'live') {
-  mountSellers(app, { facilitatorUrl: FACILITATOR_URL, wallets });
-  buyers = makeBuyers({ wallets, publicClient, rpcUrl: RPC_URLS[0], maxPerPayment: MAX_PRICE });
+  // Refuse to start against the wrong chain: a mainnet RPC with testnet settings
+  // (or the reverse) would mix real and test money.
+  const chainId = await publicClient.getChainId();
+  if (chainId !== NET.chain.id) {
+    console.error(`ARBITRUM_RPC_URL serves chain ${chainId}, but NETWORK=${NET.id} needs chain ${NET.chain.id}`);
+    process.exit(1);
+  }
+  log(`live on ${NET.name}: paying in ${NET.asset.symbol} ${NET.asset.address}`);
+  mountSellers(app, { facilitatorUrl: FACILITATOR_URL, wallets, net: NET });
+  buyers = makeBuyers({ wallets, publicClient, rpcUrl: RPC_URLS[0], maxPerPayment: MAX_PRICE, net: NET });
 }
 
 const server = serve({ fetch: app.fetch, port: PORT }, () => log(`USDs City (${MODE}) on :${PORT}`));

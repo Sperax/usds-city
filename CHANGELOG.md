@@ -6,6 +6,11 @@ and both use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Testnet live mode: `WORLD_MODE=live NETWORK=arbitrum-sepolia` pays in test USDC on Arbitrum Sepolia through the facilitator, so real x402 settlement can be proven without real money. The HUD labels it TESTNET and links Sepolia Arbiscan. Live mode refuses to start if the RPC serves a different chain than `NETWORK`.
+- Docs: architecture with trust boundaries, code of conduct, support, roadmap, PR and feature-request templates, launch-kit drafts.
+- Accessibility: canvas description, focus outlines, reduced motion, Escape closes the resident panel. A real 404 page.
+
 ### Security
 - World server: every safety limit (`PAY_MIN_INTERVAL_S`, `MAX_PAYMENTS_PER_DAY`, `MAX_PRICE`, `MIN_FACILITATOR_ETH` and the rest) is validated at startup, and the server refuses to start on a bad value. Before this, a value that did not parse switched the daily cap or rate limit off silently in live mode.
 - Site: escaped everything the HUD shows from a world server, and only well-formed transaction hashes and addresses become Arbiscan links. A link using `?server=` could previously inject markup.

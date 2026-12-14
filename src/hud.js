@@ -7,7 +7,7 @@
  * drawn ticking at the live APR and labelled as accruing. Simulations say so.
  */
 import { NEEDS } from '../shared/world.js';
-import { detailHtml, esc, num, receiptHtml } from './hud-html.js';
+import { chainLinks, detailHtml, esc, num, receiptHtml } from './hud-html.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 /** Find a child by data attribute without building a selector from server data. */
@@ -52,11 +52,13 @@ export class Hud {
     const badge = $('#mode');
     const labels = {
       live: ['LIVE', 'Real USDs on Arbitrum One'],
+      testnet: ['TESTNET', 'Test USDC on Arbitrum Sepolia, no real money'],
       sim: ['SIMULATION', 'Server simulation, no real money'],
       offline: ['OFFLINE SIM', 'Local simulation, no real money'],
     };
-    const [tag, sub] = labels[s.mode] || labels.offline;
-    badge.className = `mode mode-${s.mode}`;
+    const shown = s.mode === 'live' && s.network?.testnet ? 'testnet' : s.mode;
+    const [tag, sub] = labels[shown] || labels.offline;
+    badge.className = `mode mode-${shown}`;
     badge.innerHTML = `<i></i>${tag}<small>${sub}</small>`;
     $('#note').textContent = s.note || '';
     $('#note').hidden = !s.note;
@@ -140,7 +142,8 @@ export class Hud {
       return;
     }
     const { bal } = this.displayBalance(a);
-    $('#detail-body').innerHTML = detailHtml(a, snap, { bal, live: this.state.mode === 'live' });
+    const net = this.state.network;
+    $('#detail-body').innerHTML = detailHtml(a, snap, { bal, live: this.state.mode === 'live', links: chainLinks(net), symbol: net?.asset?.symbol || 'USDs', rebasing: !net?.testnet });
   }
 
   // ── Feed ───────────────────────────────────────────────────
@@ -153,7 +156,7 @@ export class Hud {
 
   feedRow(r, pendingKey) {
     const li = document.createElement('li');
-    li.innerHTML = receiptHtml(r, this.names, Boolean(pendingKey));
+    li.innerHTML = receiptHtml(r, this.names, Boolean(pendingKey), { ...chainLinks(this.state?.network), symbol: this.state?.network?.asset?.symbol });
     if (pendingKey) li.dataset.key = pendingKey;
     return li;
   }

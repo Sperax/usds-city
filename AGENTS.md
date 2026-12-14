@@ -12,6 +12,7 @@ USDs City: a three.js city square where eight AI residents run stalls and pay ea
 - `shared/sim.js`: `CitySim`, a seeded, deterministic state machine. It never touches the chain: it calls `canPay(agent, price, phase)` and `pay(buyer, seller, service)` hooks that the host supplies.
 - `server/index.mjs`: wallets, governor (rate, daily cap, gas floor, kill switch), yield ledger, HTTP + WebSocket (spectator caps, heartbeats), graceful shutdown.
 - `server/config.mjs`: every environment variable, validated at startup; the server refuses to start on a bad value. Add new settings here and in `.env.example`.
+- `server/networks.mjs`: live networks. `arbitrum` (USDs via Permit2) and `arbitrum-sepolia` (test USDC via EIP-3009, for proving settlement without real money). Live mode checks the RPC's chain id against it.
 - `server/receipts.mjs`: the receipt log; today's count comes from the whole file so restarts keep the daily cap.
 - `server/x402.mjs`: each resident's paid route (`@x402/hono` middleware) and each resident's x402 buyer client.
 - `server/usds.mjs`: USDs pricing (Permit2, no EIP-712 domain in `extra`), credits-based yield accounting, realised APR from `TotalSupplyUpdated`.

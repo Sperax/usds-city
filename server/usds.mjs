@@ -24,17 +24,28 @@ export const USDS = {
   decimals: 18,
 };
 
-export function toAtomic(amount) {
+/** Decimal amount ("0.05" or "$0.05") to atomic units, exactly. Refuses anything it would have to round. */
+export function toAtomic(amount, decimals = USDS.decimals) {
   const cleaned = String(amount).trim().replace(/^\$/, '');
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) throw new Error(`Invalid USDs amount "${amount}"`);
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) throw new Error(`Invalid amount "${amount}"`);
   // parseUnits rounds past the token's decimals; a payment amount must be exact.
-  if ((cleaned.split('.')[1] ?? '').length > USDS.decimals) throw new Error(`USDs amount "${amount}" has more than ${USDS.decimals} decimal places`);
-  const atomic = parseUnits(cleaned, USDS.decimals);
-  if (atomic === 0n) throw new Error(`USDs amount "${amount}" must be greater than zero`);
+  if ((cleaned.split('.')[1] ?? '').length > decimals) throw new Error(`Amount "${amount}" has more than ${decimals} decimal places`);
+  const atomic = parseUnits(cleaned, decimals);
+  if (atomic === 0n) throw new Error(`Amount "${amount}" must be greater than zero`);
   return atomic;
 }
 
-export const fromAtomic = (atomic) => formatUnits(BigInt(atomic), USDS.decimals);
+export const fromAtomic = (atomic, decimals = USDS.decimals) => formatUnits(BigInt(atomic), decimals);
+
+/** x402 route price in a network's asset (see server/networks.mjs). */
+export function priceIn(asset, amount) {
+  return { amount: toAtomic(amount, asset.decimals).toString(), asset: getAddress(asset.address), extra: { ...asset.extra } };
+}
+
+/** Buyer opt-in for a non-default asset, capped per payment. */
+export function spendControlFor(net, maxPerPayment) {
+  return { network: net.caip2, asset: getAddress(net.asset.address), maxAmountPerPayment: toAtomic(maxPerPayment, net.asset.decimals).toString() };
+}
 
 /** x402 route price in USDs (Permit2, no EIP-712 domain so clients skip permit()). */
 export function usdsPrice(amount) {
@@ -44,6 +55,13 @@ export function usdsPrice(amount) {
 /** Buyer opt-in: x402 clients only pay in default assets unless USDs is allowlisted. */
 export function usdsSpendControl(maxPerPayment) {
   return { network: USDS.network, asset: USDS.address, maxAmountPerPayment: toAtomic(maxPerPayment).toString() };
+}
+
+/** Plain ERC-20 balance, for assets that do not rebase. */
+export async function readTokenBalance(client, asset, address) {
+  const blockNumber = await client.getBlockNumber();
+  const balance = await client.readContract({ abi: USDS_ABI, address: asset.address, functionName: 'balanceOf', args: [address], blockNumber });
+  return { blockNumber, balance };
 }
 
 export const USDS_ABI = [

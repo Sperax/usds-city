@@ -18,43 +18,45 @@ import { declareErc20ApprovalGasSponsoringExtension } from '@x402/extensions';
 import { wrapFetchWithPayment } from '@x402/fetch';
 import { paymentMiddleware } from '@x402/hono';
 import { AGENTS, stallById } from '../shared/world.js';
-import { ARBITRUM_ONE, usdsPrice, usdsSpendControl } from './usds.mjs';
+import { NETWORKS } from './networks.mjs';
+import { priceIn, spendControlFor } from './usds.mjs';
 
 export const routePath = (agentId, serviceId) => `/x402/${agentId}/${serviceId}`;
 
 /** Mount every resident's paid route on the Hono app. */
-export function mountSellers(app, { facilitatorUrl, wallets }) {
+export function mountSellers(app, { facilitatorUrl, wallets, net = NETWORKS.arbitrum }) {
   const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: facilitatorUrl })).register(
-    ARBITRUM_ONE,
+    net.caip2,
     new ExactServer(),
   );
   const routes = {};
   for (const def of AGENTS) {
     const svc = stallById[def.stall].service;
     routes[`GET ${routePath(def.id, svc.id)}`] = {
-      accepts: { scheme: 'exact', network: ARBITRUM_ONE, payTo: wallets[def.id].address, price: usdsPrice(svc.price) },
+      accepts: { scheme: 'exact', network: net.caip2, payTo: wallets[def.id].address, price: priceIn(net.asset, svc.price) },
       description: `${svc.label} from ${def.name}, ${def.role} in USDs City`,
       mimeType: 'application/json',
-      extensions: { ...declareErc20ApprovalGasSponsoringExtension() },
+      // Permit2 assets need a one-time approval; the facilitator sponsors its gas.
+      extensions: net.asset.sponsoredApproval ? { ...declareErc20ApprovalGasSponsoringExtension() } : {},
     };
   }
   app.use('/x402/*', paymentMiddleware(routes, resourceServer));
   for (const def of AGENTS) {
     const svc = stallById[def.stall].service;
     app.get(routePath(def.id, svc.id), (c) =>
-      c.json({ served: svc.label, by: def.name, role: def.role, price: `${svc.price} USDs`, at: new Date().toISOString() }),
+      c.json({ served: svc.label, by: def.name, role: def.role, price: `${svc.price} ${net.asset.symbol}`, network: net.caip2, at: new Date().toISOString() }),
     );
   }
 }
 
 /** One x402 buyer per resident, each signing with its own key. */
-export function makeBuyers({ wallets, publicClient, rpcUrl, maxPerPayment }) {
+export function makeBuyers({ wallets, publicClient, rpcUrl, maxPerPayment, net = NETWORKS.arbitrum }) {
   const buyers = {};
   for (const def of AGENTS) {
     const account = wallets[def.id].account;
     const client = new x402Client()
-      .register(ARBITRUM_ONE, new ExactClient(toClientEvmSigner(account, publicClient), { rpcUrl }))
-      .setSpendControls({ allowedAssets: [usdsSpendControl(maxPerPayment)] });
+      .register(net.caip2, new ExactClient(toClientEvmSigner(account, publicClient), { rpcUrl }))
+      .setSpendControls({ allowedAssets: [spendControlFor(net, maxPerPayment)] });
     buyers[def.id] = { client, fetch: wrapFetchWithPayment(fetch, client), http: new x402HTTPClient(client) };
   }
   return buyers;
