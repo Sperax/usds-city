@@ -23,8 +23,15 @@ export class Hud {
     this.baseAt = performance.now();
     this.names = {};
     this.onSelect = null;
-    $('#feed-toggle')?.addEventListener('click', () => document.body.classList.toggle('feed-collapsed'));
+    $('#feed-toggle')?.addEventListener('click', (e) => {
+      const collapsed = document.body.classList.toggle('feed-collapsed');
+      e.currentTarget.setAttribute('aria-expanded', String(!collapsed));
+    });
     $('#close-detail')?.addEventListener('click', () => this.onSelect?.(null));
+    // Escape closes the resident panel, unless focus is in a text field.
+    addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.selected && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) this.onSelect?.(null);
+    });
   }
 
   setState(state) {

@@ -135,3 +135,12 @@ button { font: inherit; color: inherit; }
   .brand { left: 8px; top: 8px; width: calc(100vw - 16px); }
   .detail { right: 8px; left: 8px; width: auto; top: auto; bottom: 34vh; }
 }
+
+/* Keyboard focus: visible on the dark glass panels. */
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.card:focus-visible { outline-offset: -2px; }
+.tag:focus-visible { outline-offset: 4px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

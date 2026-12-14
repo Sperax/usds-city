@@ -71,7 +71,7 @@
     </script>
   </head>
   <body>
-    <div id="world"></div>
+    <div id="world" role="img" aria-label="A 3D night-time city square, Hansaplatz in Hamburg, where eight AI residents run stalls and pay each other in USDs. Their balances, activity and payments are listed in the panels."></div>
 
     <header class="panel brand">
       <div class="title">
@@ -94,12 +94,12 @@
     </aside>
 
     <section class="panel feed">
-      <button id="feed-toggle" class="feed-head"><h3>x402 receipts</h3><span>USDs · Arbitrum One</span></button>
-      <ul id="feed-list"></ul>
+      <button id="feed-toggle" class="feed-head" type="button" aria-expanded="true" aria-controls="feed-list"><h3>x402 receipts</h3><span>USDs · Arbitrum One</span></button>
+      <ul id="feed-list" aria-live="polite" aria-relevant="additions"></ul>
     </section>
 
     <section id="detail" class="panel detail" hidden>
-      <button id="close-detail" aria-label="Close">×</button>
+      <button id="close-detail" type="button" aria-label="Close resident details">×</button>
       <div id="detail-body"></div>
     </section>
 
