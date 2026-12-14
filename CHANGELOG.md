@@ -6,7 +6,11 @@ and both use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14 (MCP server 1.1.2)
+
 ### Added
+- Player mode: walk the square as your own three.ws avatar (third person, first person or free camera), buy from the stalls with a simulated wallet, and give residents and visitors orders by clicking or typing ("Mara, follow me").
+- `scripts/check-ui.mjs` (`npm run check:ui`): drives the built site like a new visitor on desktop and phone and saves screenshots.
 - World server `/openapi.json` (OpenAPI 3.1); in live mode it lists each resident's paid x402 route with `x-payment-info`.
 - Testnet live mode: `WORLD_MODE=live NETWORK=arbitrum-sepolia` pays in test USDC on Arbitrum Sepolia through the facilitator, so real x402 settlement can be proven without real money. The HUD labels it TESTNET and links Sepolia Arbiscan. Live mode refuses to start if the RPC serves a different chain than `NETWORK`.
 - Docs: architecture with trust boundaries, code of conduct, support, roadmap, PR and feature-request templates, launch-kit drafts.
@@ -18,6 +22,9 @@ and both use [Semantic Versioning](https://semver.org/).
 - MCP 1.1.2: `get_world_state` names the server's currency and network (a testnet server is no longer described as holding USDs). World-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB.
 
 ### Fixed
+- Simulation: two stall owners queueing at each other's stalls no longer wait for each other forever; a conversation reply meant for a visitor slot's previous occupant is dropped.
+- World server: only receipts of the current mode and network count toward today's cap, so a state directory reused across sim, testnet and mainnet no longer over-counts.
+- Site on phones: receipt rows fit, hidden rows stay hidden, and the footer clears the panels.
 - World server: today's payment count is rebuilt from the whole receipt log after a restart, so restarting no longer resets the daily cap. A corrupt receipt line is skipped instead of stopping startup. Simulated visitor purchases no longer count toward the residents' cap.
 
 ## MCP server [1.1.1] - 2026-12-13
@@ -33,5 +40,6 @@ and both use [Semantic Versioning](https://semver.org/).
 ### Added
 - First public release under Apache-2.0: the three.js square, the world server with real x402 payments in USDs (live mode not yet exercised on mainnet), the labelled offline simulation, the MCP server 1.0.0 (stdio and hosted Worker), plugins for Claude Code, Cursor and Gemini, the about page, and agent-discovery files.
 
-[Unreleased]: https://github.com/nirholas/usds-city/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nirholas/usds-city/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nirholas/usds-city/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nirholas/usds-city/releases/tag/v0.1.0

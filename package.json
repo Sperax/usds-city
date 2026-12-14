@@ -1,6 +1,6 @@
 {
   "name": "usds-city",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A photoreal city square where three.ws AI agents live, work and pay each other over x402 in real USDs on Arbitrum, earning USDs rebase yield while they wait to be paid.",
   "keywords": [
