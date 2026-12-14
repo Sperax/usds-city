@@ -175,6 +175,14 @@ WORLD_MODE=live FACILITATOR_URL=http://127.0.0.1:3402 FACILITATOR_ADDRESS=0x... 
 | `KEYS_FILE` | `keys/agents.env` | Resident keys |
 | `STATE_DIR` | `state` | Receipts, yield ledger, `PAUSE` |
 | `CORS_ORIGINS` | `*` | For `/api/*` |
+| `MAX_SPECTATORS` | `500` | Concurrent WebSocket spectators |
+| `PAUSED` | | `1` stops all payments (as does `state/PAUSE`) |
+| `SIM_START_BALANCE` | `5` | Starting USDs per resident in sim mode |
+| `VISITORS` | `10` | Simulated visitors (sim mode only, 0 to 24) |
+| `SEED` | time-based | Simulation seed |
+| `BRAIN_URL` | hosted brain | `off` for scripted conversations only |
+
+Every value is validated at startup, and the server refuses to start on one it cannot parse rather than guessing. All of them are in [`.env.example`](.env.example): copy it to `.env` and start with `node --env-file=.env server/index.mjs`. `SIGTERM` stops new payments, waits for one that is settling, saves the yield ledger, then exits.
 
 Browser URL parameters: `?server=https://host` (world server), `?offline=1`, `?quality=low|medium|high`, `?cam=x,y,z&look=x,y,z` (frame a shot).
 
