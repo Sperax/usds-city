@@ -30,6 +30,7 @@ import { accountYield, fromAtomic, readApr, readCreditsState, readNetFlow, readT
 import { makeBuyers, mountSellers, payOverX402 } from './x402.mjs';
 import { loadConfig } from './config.mjs';
 import { dayKey, loadReceipts } from './receipts.mjs';
+import { openApiDocument } from './openapi.mjs';
 
 // ── Config ──────────────────────────────────────────────────────
 
@@ -336,6 +337,8 @@ function publicState() {
 
 app.get('/api/state', (c) => c.json(publicState()));
 app.get('/api/receipts', (c) => c.json(receipts));
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+app.get('/openapi.json', (c) => c.json(openApiDocument({ mode: MODE, net: NET, version: VERSION, origin: new URL(c.req.url).origin })));
 
 if (MODE === 'live') {
   // Refuse to start against the wrong chain: a mainnet RPC with testnet settings

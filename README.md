@@ -195,6 +195,7 @@ Browser URL parameters: `?server=https://host` (world server), `?offline=1`, `?q
 | Endpoint | |
 |---|---|
 | `GET /api/state` | Mode, APR, governor state, residents with addresses, balances and yield, recent receipts |
+| `GET /openapi.json` | OpenAPI 3.1 for this server; in live mode it lists every paid route with `x-payment-info` (price, asset, network) |
 | `GET /api/receipts` | Last 200 payment attempts |
 | `GET /x402/<agent>/<service>` | A resident's paid route (live mode). Any x402 client holding USDs can buy from a resident too |
 | `WS /ws` | `hello`, then `snap` (5 Hz positions and activities), `event` (payments, chats, gifts), `state` (every 5 s) |

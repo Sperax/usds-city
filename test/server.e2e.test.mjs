@@ -52,6 +52,11 @@ test('world server: state, spectators, limits and graceful shutdown', { timeout:
     assert.equal(state.agents.length, 8);
     assert.equal(state.maxPaymentsPerDay, 720);
 
+    const doc = await (await fetch(`${BASE}/openapi.json`)).json();
+    assert.equal(doc.openapi, '3.1.0');
+    assert.ok(doc.paths['/api/state'] && doc.paths['/api/receipts']);
+    assert.ok(!Object.keys(doc.paths).some((p) => p.startsWith('/x402/')), 'no paid routes listed in sim mode');
+
     const a = await open();
     const hello = await a.first;
     assert.equal(hello.type, 'hello');

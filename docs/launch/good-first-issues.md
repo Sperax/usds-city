@@ -2,8 +2,8 @@
 
 Each is a real gap in the code as of 2026-12-14, small enough for a first contribution. The owner can paste these into GitHub issues with the `good first issue` label.
 
-### 1. World server: serve `/openapi.json` for `/api/state` and `/api/receipts`
-The hosted Worker has an OpenAPI document, but the world server (`server/index.mjs`) does not describe its own HTTP API. Add a static OpenAPI 3.1 document for `GET /health`, `GET /api/state` and `GET /api/receipts`, serve it at `/openapi.json`, and add a test in `test/server.e2e.test.mjs` that fetches it. Labels: `good first issue`, `documentation`.
+### 1. Show the next payment slot as a countdown
+The HUD shows the governor's reason as text ("next payment slot in 37s") that only updates with each state message every 5 s. Make `#stat-rail` count down every second between messages, using `payIntervalS` and the time of the last settled receipt. Change `src/hud.js` and add a small test for the countdown maths. Labels: `good first issue`, `enhancement`.
 
 ### 2. `npm run doctor`
 Add `scripts/doctor.mjs`. It should check the Node version against `engines`, whether `node_modules` exist in the root and in `mcp/`, that `keys/agents.env` (if present) has mode 600, that the configuration loads (`server/config.mjs`), and, in live mode, that `FACILITATOR_URL/supported` answers. Print a fix for each failure. Labels: `good first issue`, `enhancement`.

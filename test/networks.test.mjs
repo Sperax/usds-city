@@ -14,6 +14,7 @@ import { loadConfig } from '../server/config.mjs';
 import { NETWORKS } from '../server/networks.mjs';
 import { priceIn, spendControlFor, toAtomic } from '../server/usds.mjs';
 import { mountSellers, routePath } from '../server/x402.mjs';
+import { openApiDocument } from '../server/openapi.mjs';
 import { chainLinks, detailHtml, receiptHtml } from '../src/hud-html.js';
 import { AGENTS, stallById } from '../shared/world.js';
 
@@ -102,4 +103,17 @@ test('live mode refuses to start when the RPC serves a different chain', { timeo
   const code = await new Promise((r) => child.once('exit', r));
   assert.equal(code, 1, out);
   assert.match(out, /serves chain 1, but NETWORK=arbitrum-sepolia needs chain 421614/);
+});
+
+test('OpenAPI lists every paid route in live mode, with its price and network', () => {
+  for (const net of Object.values(NETWORKS)) {
+    const doc = openApiDocument({ mode: 'live', net, version: '0.1.0' });
+    for (const def of AGENTS) {
+      const svc = stallById[def.stall].service;
+      const op = doc.paths[routePath(def.id, svc.id)]?.get;
+      assert.ok(op, `${def.id} route listed`);
+      assert.deepEqual(op['x-payment-info'], { protocol: 'x402', scheme: 'exact', network: net.caip2, asset: net.asset.address, price: svc.price, currency: net.asset.symbol });
+      assert.ok(op.responses[402]);
+    }
+  }
 });

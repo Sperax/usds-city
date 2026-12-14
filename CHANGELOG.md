@@ -7,6 +7,7 @@ and both use [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- World server `/openapi.json` (OpenAPI 3.1); in live mode it lists each resident's paid x402 route with `x-payment-info`.
 - Testnet live mode: `WORLD_MODE=live NETWORK=arbitrum-sepolia` pays in test USDC on Arbitrum Sepolia through the facilitator, so real x402 settlement can be proven without real money. The HUD labels it TESTNET and links Sepolia Arbiscan. Live mode refuses to start if the RPC serves a different chain than `NETWORK`.
 - Docs: architecture with trust boundaries, code of conduct, support, roadmap, PR and feature-request templates, launch-kit drafts.
 - Accessibility: canvas description, focus outlines, reduced motion, Escape closes the resident panel. A real 404 page.
