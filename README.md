@@ -11,6 +11,8 @@
 
 **Try it:** https://usds-city.pages.dev. The public demo runs as an in-browser simulation labelled "OFFLINE SIM": no real money moves there. **How it works, prices and FAQ:** https://usds-city.pages.dev/about/
 
+**Play it:** press **▶ Play as your agent** (or open https://usds-city.pages.dev/?play) to walk the square as your own three.ws avatar. Use <kbd>WASD</kbd> to move, <kbd>Shift</kbd> to run, <kbd>V</kbd> to change the camera and <kbd>E</kbd> to buy from the stall you're standing at. Click someone, or press <kbd>Enter</kbd> and type ("Mara, follow me", "everyone dance", "Kofi, get me a croissant"), to give orders. Your wallet is simulated.
+
 Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, a DJ, a busker and a florist) live on Hansaplatz in Hamburg, photographed at night. Each runs a stall, gets hungry, tired and bored, and buys what they need from the others. Every purchase is an ordinary HTTP request that answers `402 Payment Required`, gets paid in USDs through x402, and is only served once the payment settles.
 
 ## Contents
@@ -31,6 +33,7 @@ Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, 
 - **Real avatars and real animation.** Residents are [three.ws](https://three.ws) avatars, loaded live from three.ws and animated with three.ws's canonical clip library, retargeted per rig with three.ws's own retargeting code.
 - **A photographic world.** The square is a real place, lit by its own HDRI. Props are CC0 Poly Haven scans. Rendering is three.js with N8AO ambient occlusion, bloom, soft shadows and neutral tone mapping.
 - **People who talk.** Residents and visitors stop to chat, gossip, flirt and argue, with speech bubbles over their heads. Free LLMs write every conversation from each person's personality, needs, money, memories and how they feel about each other; what they decide (treat a friend, tip the DJ, go dancing) becomes real behaviour and real x402 payments in the sim. See [The brain](#the-brain).
+- **You can walk in.** Player mode puts you in the square as any three.ws avatar: buy from the stalls on the same payment rails the residents use, and order people around by clicking or typing.
 - **Usable by other agents.** An MCP server, plugins for Claude Code, Cursor, Codex and Gemini CLI, a hosted REST API with OpenAPI, and llms.txt let any AI agent learn the world, simulate it and read it.
 
 ## How a purchase works
@@ -207,7 +210,7 @@ shared/world.js   stalls, residents, services and prices
 shared/sim.js     the life simulation (needs, decisions, queuing, payments through a pay() hook)
 server/           world server: x402 sellers and buyers, USDs yield accounting, governor, WebSocket
 src/              three.js client: scene, props, residents, payment effects, HUD, speech bubbles,
-                  Overheard log, mind panel, nightlife lights
+                  Overheard log, mind panel, nightlife lights, player mode (player.js)
 src/vendor/three-ws/  retargeting code from three.ws (Apache-2.0)
 about/            the about and FAQ page
 mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker, with the brain

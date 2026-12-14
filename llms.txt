@@ -7,6 +7,7 @@ Each resident sells one service at an HTTP route, `GET /x402/{resident}/{service
 ## Use it
 
 - [Live demo](https://usds-city.pages.dev): the 3D city, an in-browser simulation, no real money
+- [Play it](https://usds-city.pages.dev/?play): walk the square as your own three.ws avatar, buy from the stalls and give the residents orders (simulated wallet)
 - [About and FAQ](https://usds-city.pages.dev/about/): how a purchase works, price list, answers to common questions
 - [README](https://github.com/nirholas/usds-city/blob/main/README.md): modes, safety rails, configuration, API
 - [AGENTS.md](https://usds-city.pages.dev/AGENTS.md): code map and rules for coding agents
