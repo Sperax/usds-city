@@ -27,6 +27,8 @@ export const USDS = {
 export function toAtomic(amount) {
   const cleaned = String(amount).trim().replace(/^\$/, '');
   if (!/^\d+(\.\d+)?$/.test(cleaned)) throw new Error(`Invalid USDs amount "${amount}"`);
+  // parseUnits rounds past the token's decimals; a payment amount must be exact.
+  if ((cleaned.split('.')[1] ?? '').length > USDS.decimals) throw new Error(`USDs amount "${amount}" has more than ${USDS.decimals} decimal places`);
   const atomic = parseUnits(cleaned, USDS.decimals);
   if (atomic === 0n) throw new Error(`USDs amount "${amount}" must be greater than zero`);
   return atomic;

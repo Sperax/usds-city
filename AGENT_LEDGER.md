@@ -11,6 +11,9 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 
 - Security: MCP world-server reads (`get_world_state`, `get_receipts`, `get_payment_terms`) refuse redirects, metadata and link-local hosts (169.254.0.0/16, metadata.google.internal, fd00:ec2::254, 100.100.100.200), URLs with credentials, and replies over 2 MB. A hostile "world server" could otherwise redirect a locally installed MCP server to cloud instance metadata. MCP version bumped to 1.1.2 in every manifest (not published).
 - Reliability: WebSocket spectators get a 4 KB inbound frame cap (the `ws` default was 100 MB), a connection cap (`MAX_SPECTATORS`, default 500), back-pressure (a reader more than 2 MB behind is dropped), and 30 s heartbeats. SIGTERM/SIGINT stop new payments, wait up to 100 s for a payment in flight, save the yield ledger, then close.
+- Correctness: `toAtomic` refused nothing past 18 decimals; viem's parseUnits silently rounded `0.1234567890123456789`. It now rejects it.
+- Tests: `test/usds.test.mjs` (exact conversion, 2000-case round-trip property test, Permit2 offer shape, yield accounting, APR maths with a fake chain) and `test/x402-offer.test.mjs` (every resident's route answers 402 with the right USDs offer, against a stand-in facilitator).
+- CI: actions pinned to the v4 commit SHAs, 20-minute timeout. `.env.example` covers every variable, `.editorconfig` matches the code (tabs in `mcp/`), and the README config table is complete.
 - DX: CHANGELOG.md (Keep a Changelog), reconstructed from git history and the v0.1.0 release.
 
 ## Verified
