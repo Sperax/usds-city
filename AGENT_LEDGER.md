@@ -1,0 +1,27 @@
+# usds-city — agent ledger
+Last run: 2026-12-14 · Status: in progress
+
+## Project
+USDs City is a three.js web app plus a Node world server. AI residents of a photographed Hamburg square run stalls and pay each other over x402 in Sperax USDs on Arbitrum One. A separate MCP server package (`mcp/`, npm `@nirholas/usds-city-mcp`) also runs as a Cloudflare Worker, which hosts the LLM "brain". The site is static on Cloudflare Pages and runs a labelled in-browser simulation. Stack: Node ≥ 22, Vite 8, three 0.187, `@x402/*` 2.33, viem, Hono, ws. Build: `npm ci && (cd mcp && npm ci) && npm test && npm run build`. Run: `npm run dev` + `npm run server:sim`.
+
+## Done
+- Security: server config is validated at startup (`server/config.mjs`). Before this, a safety limit that didn't parse (for example `MAX_PAYMENTS_PER_DAY=720/day`) became NaN and silently switched off the daily cap or rate limit in live mode. Unknown `WORLD_MODE` values are rejected, and all problems are listed in one error.
+- Correctness: on restart, today's payment count is rebuilt from the whole receipt log (`server/receipts.mjs`). It used to come from the last 200 lines only, which reset the daily cap. Corrupt receipt lines are skipped instead of crashing startup, and simulated visitor purchases no longer count toward the residents' cap.
+- Security: fixed XSS in the HUD. `?server=` can point the page at any world server, and receipt hashes, wallet addresses, ids and need values reached `innerHTML`/`style` unescaped. Rendering now goes through `src/hud-html.js`, which escapes text, checks the exact shape of hashes and addresses before linking them, and clamps numbers. DOM lookups no longer build CSS selectors from server data.
+
+## Verified
+- `npm test`: 30 root tests + 8 MCP tests pass (new: `test/server-config.test.mjs`, `test/hud-html.test.mjs`).
+- `npm run build` succeeds.
+- `MAX_PAYMENTS_PER_DAY=720/day node server/index.mjs` exits 1 with the problem listed. With defaults it starts in sim mode (~35 s on this box) and `/api/state` reports cap 720 and interval 120 s.
+
+## Failed
+
+## Skipped
+
+## Awaiting owner
+- Branch `player-mode` (pushed `e176a05`, plus 8 unpushed commits in the peer session's clone `~/usds-city`) has not been merged into main. Left untouched: it belongs to another session. Merge it, or delete it once its work has landed.
+
+## Backlog
+
+## Ideas for other repos
+- `server/config.mjs` pattern: validate every numeric safety limit and fail fast; never `Number(env.X || default)`.

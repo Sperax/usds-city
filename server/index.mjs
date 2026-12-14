@@ -29,24 +29,32 @@ import { createBrain } from '../shared/brain-client.js';
 import { AGENTS, stallById } from '../shared/world.js';
 import { accountYield, fromAtomic, readApr, readCreditsState, readNetFlow, toAtomic } from './usds.mjs';
 import { makeBuyers, mountSellers, payOverX402 } from './x402.mjs';
+import { loadConfig } from './config.mjs';
+import { dayKey, loadReceipts } from './receipts.mjs';
 
 // ── Config ──────────────────────────────────────────────────────
 
-const env = process.env;
-const MODE = env.WORLD_MODE === 'live' ? 'live' : 'sim';
-const PORT = Number(env.PORT || 8402);
-const STATE_DIR = env.STATE_DIR || join(process.cwd(), 'state');
-const KEYS_FILE = env.KEYS_FILE || join(process.cwd(), 'keys', 'agents.env');
-const RPC_URLS = (env.ARBITRUM_RPC_URL || 'https://arb1.arbitrum.io/rpc').split(',').map((s) => s.trim()).filter(Boolean);
-const FACILITATOR_URL = env.FACILITATOR_URL || 'http://127.0.0.1:3402';
-const FACILITATOR_ADDRESS = env.FACILITATOR_ADDRESS || '';
-const PAY_MIN_INTERVAL_S = Number(env.PAY_MIN_INTERVAL_S || 120);
-const MAX_PAYMENTS_PER_DAY = Number(env.MAX_PAYMENTS_PER_DAY || 720);
-const MAX_PRICE = env.MAX_PRICE || '0.10';
-const MIN_FACILITATOR_ETH = parseEther(env.MIN_FACILITATOR_ETH || '0.0004');
-const SIM_START_BALANCE = Number(env.SIM_START_BALANCE || 5);
-const CORS_ORIGINS = (env.CORS_ORIGINS || '*').split(',').map((s) => s.trim());
-const VISITORS = MODE === 'sim' ? Math.max(0, Math.min(24, Number(env.VISITORS ?? 10))) : 0;
+let cfg;
+try {
+  cfg = loadConfig(process.env);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
+const MODE = cfg.mode;
+const PORT = cfg.port;
+const STATE_DIR = cfg.stateDir;
+const KEYS_FILE = cfg.keysFile;
+const RPC_URLS = cfg.rpcUrls;
+const FACILITATOR_URL = cfg.facilitatorUrl;
+const FACILITATOR_ADDRESS = cfg.facilitatorAddress;
+const PAY_MIN_INTERVAL_S = cfg.payMinIntervalS;
+const MAX_PAYMENTS_PER_DAY = cfg.maxPaymentsPerDay;
+const MAX_PRICE = cfg.maxPrice;
+const MIN_FACILITATOR_ETH = cfg.minFacilitatorWei;
+const SIM_START_BALANCE = cfg.simStartBalance;
+const CORS_ORIGINS = cfg.corsOrigins;
+const VISITORS = cfg.visitors;
 
 mkdirSync(STATE_DIR, { recursive: true });
 const RECEIPTS_FILE = join(STATE_DIR, 'receipts.ndjson');
@@ -137,11 +145,10 @@ async function refreshApr() {
 
 // ── Receipts ────────────────────────────────────────────────────
 
-const receipts = existsSync(RECEIPTS_FILE)
-  ? readFileSync(RECEIPTS_FILE, 'utf8').trim().split('\n').filter(Boolean).slice(-200).map((l) => JSON.parse(l))
-  : [];
-const dayKey = () => new Date().toISOString().slice(0, 10);
-let paymentsToday = receipts.filter((r) => r.ok && r.at?.startsWith(dayKey())).length;
+const loaded = loadReceipts(RECEIPTS_FILE);
+if (loaded.skipped) console.warn(`receipts.ndjson: skipped ${loaded.skipped} unreadable line(s)`);
+const receipts = loaded.recent;
+let paymentsToday = loaded.okToday;
 let paymentsDay = dayKey();
 
 function record(r) {
@@ -160,7 +167,7 @@ function governor() {
     paymentsDay = dayKey();
     paymentsToday = 0;
   }
-  if (env.PAUSED === '1' || existsSync(PAUSE_FILE)) return 'payments paused';
+  if (cfg.paused || existsSync(PAUSE_FILE)) return 'payments paused';
   if (paymentsToday >= MAX_PAYMENTS_PER_DAY) return 'daily payment cap reached';
   if (MODE === 'live' && chainInfo.facilitatorEth !== null && chainInfo.facilitatorEth < MIN_FACILITATOR_ETH) return 'facilitator low on gas';
   if (inFlight) return 'another payment is settling';
@@ -242,7 +249,7 @@ async function visitorPay(visitor, seller, service) {
 }
 
 // Conversations only: the brain never moves money. BRAIN_URL=off keeps talk scripted.
-const brain = createBrain(env.BRAIN_URL === 'off' ? { url: null } : env.BRAIN_URL ? { url: env.BRAIN_URL } : {});
+const brain = createBrain(process.env.BRAIN_URL === 'off' ? { url: null } : process.env.BRAIN_URL ? { url: process.env.BRAIN_URL } : {});
 
 const sim = new CitySim({
   pay,
@@ -250,14 +257,14 @@ const sim = new CitySim({
   converse: brain.converse,
   // Tips are simulated payments; live mode has no x402 route for them.
   tips: MODE === 'sim',
-  seed: Number(env.SEED || Date.now() % 1e9),
+  seed: cfg.seed,
   visitors: VISITORS > 0 && {
     count: VISITORS,
     canPay: (v, price) => (v.balance >= price ? { ok: true } : { ok: false, reason: 'out of USDs' }),
     pay: visitorPay,
   },
 });
-if (MODE === 'live' && Number(env.VISITORS) > 0) log('VISITORS is ignored in live mode: visitors are simulation-only');
+if (MODE === 'live' && Number(process.env.VISITORS) > 0) log('VISITORS is ignored in live mode: visitors are simulation-only');
 if (MODE !== 'live') {
   for (const a of AGENTS) {
     money[a.id].balance = toAtomic(String(SIM_START_BALANCE));
