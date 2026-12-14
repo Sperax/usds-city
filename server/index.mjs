@@ -160,7 +160,7 @@ async function refreshApr() {
 
 // ── Receipts ────────────────────────────────────────────────────
 
-const loaded = loadReceipts(RECEIPTS_FILE);
+const loaded = loadReceipts(RECEIPTS_FILE, { mode: MODE, network: MODE === 'live' ? NET.caip2 : 'simulated' });
 if (loaded.skipped) console.warn(`receipts.ndjson: skipped ${loaded.skipped} unreadable line(s)`);
 const receipts = loaded.recent;
 let paymentsToday = loaded.okToday;

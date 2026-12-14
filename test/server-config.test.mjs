@@ -88,6 +88,25 @@ test("receipts: today's count covers the whole file, not just the kept tail", ()
   assert.equal(r.recent.length, 200);
 });
 
+test("receipts: only the current mode and network count toward today's cap", () => {
+  // One state dir reused across modes used to add sim payments to the live cap.
+  const dir = mkdtempSync(join(tmpdir(), 'usds-city-'));
+  const file = join(dir, 'receipts.ndjson');
+  const at = '2026-12-14T05:00:00Z';
+  writeFileSync(file, [
+    { ok: true, at, mode: 'sim', network: 'simulated' },
+    { ok: true, at, mode: 'sim', network: 'simulated' },
+    { ok: true, at, mode: 'live', network: 'eip155:421614' },
+    { ok: true, at, mode: 'live', network: 'eip155:42161' },
+    { ok: true, at }, // written before receipts had mode/network: still counts
+  ].map((r) => JSON.stringify(r)).join('\n'));
+  const day = { today: '2026-12-14' };
+  assert.equal(loadReceipts(file, { ...day, mode: 'sim', network: 'simulated' }).okToday, 3);
+  assert.equal(loadReceipts(file, { ...day, mode: 'live', network: 'eip155:42161' }).okToday, 2);
+  assert.equal(loadReceipts(file, { ...day, mode: 'live', network: 'eip155:421614' }).okToday, 2);
+  assert.equal(loadReceipts(file, day).okToday, 5);
+});
+
 test('receipts: a missing file is an empty log', () => {
   assert.deepEqual(loadReceipts('/nonexistent/receipts.ndjson'), { recent: [], okToday: 0, skipped: 0 });
 });
