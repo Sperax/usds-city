@@ -56,7 +56,7 @@
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "meshoptimizer": "^1.3.0",
-    "n8ao": "^1.10.1",
+    "n8ao": "^2.1.1",
     "postprocessing": "^6.39.5",
     "sharp": "^0.35.6",
     "three": "^0.187.0",
