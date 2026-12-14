@@ -1,35 +1,71 @@
 # usds-city — agent ledger
-Last run: 2026-12-14 · Status: in progress
+Last run: 2026-12-14 · Status: done for now
 
 ## Project
-USDs City is a three.js web app plus a Node world server. AI residents of a photographed Hamburg square run stalls and pay each other over x402 in Sperax USDs on Arbitrum One. A separate MCP server package (`mcp/`, npm `@nirholas/usds-city-mcp`) also runs as a Cloudflare Worker, which hosts the LLM "brain". The site is static on Cloudflare Pages and runs a labelled in-browser simulation. Stack: Node ≥ 22, Vite 8, three 0.187, `@x402/*` 2.33, viem, Hono, ws. Build: `npm ci && (cd mcp && npm ci) && npm test && npm run build`. Run: `npm run dev` + `npm run server:sim`.
+USDs City is a three.js web app plus a Node world server. AI residents of a photographed Hamburg square run stalls and pay each other over x402 in Sperax USDs on Arbitrum One. A separate MCP server package (`mcp/`, npm `@nirholas/usds-city-mcp`) also runs as a Cloudflare Worker, which hosts the LLM "brain". The site is static on Cloudflare Pages and runs a labelled in-browser simulation. Stack: Node ≥ 22, Vite 8, three 0.187, `@x402/*` 2.33, viem, Hono, ws. Build: `npm ci && (cd mcp && npm ci) && npm test && npm run build`. Run: `npm run dev` + `npm run server:sim`. Live: `WORLD_MODE=live [NETWORK=arbitrum-sepolia] npm run server` with `keys/agents.env` and a USDs x402 facilitator.
 
 ## Done
-- Security: server config is validated at startup (`server/config.mjs`). Before this, a safety limit that didn't parse (for example `MAX_PAYMENTS_PER_DAY=720/day`) became NaN and silently switched off the daily cap or rate limit in live mode. Unknown `WORLD_MODE` values are rejected, and all problems are listed in one error.
-- Correctness: on restart, today's payment count is rebuilt from the whole receipt log (`server/receipts.mjs`). It used to come from the last 200 lines only, which reset the daily cap. Corrupt receipt lines are skipped instead of crashing startup, and simulated visitor purchases no longer count toward the residents' cap.
-- Security: fixed XSS in the HUD. `?server=` can point the page at any world server, and receipt hashes, wallet addresses, ids and need values reached `innerHTML`/`style` unescaped. Rendering now goes through `src/hud-html.js`, which escapes text, checks the exact shape of hashes and addresses before linking them, and clamps numbers. DOM lookups no longer build CSS selectors from server data.
-
-- Security: MCP world-server reads (`get_world_state`, `get_receipts`, `get_payment_terms`) refuse redirects, metadata and link-local hosts (169.254.0.0/16, metadata.google.internal, fd00:ec2::254, 100.100.100.200), URLs with credentials, and replies over 2 MB. A hostile "world server" could otherwise redirect a locally installed MCP server to cloud instance metadata. MCP version bumped to 1.1.2 in every manifest (not published).
-- Reliability: WebSocket spectators get a 4 KB inbound frame cap (the `ws` default was 100 MB), a connection cap (`MAX_SPECTATORS`, default 500), back-pressure (a reader more than 2 MB behind is dropped), and 30 s heartbeats. SIGTERM/SIGINT stop new payments, wait up to 100 s for a payment in flight, save the yield ledger, then close.
-- Correctness: `toAtomic` refused nothing past 18 decimals; viem's parseUnits silently rounded `0.1234567890123456789`. It now rejects it.
-- Tests: `test/usds.test.mjs` (exact conversion, 2000-case round-trip property test, Permit2 offer shape, yield accounting, APR maths with a fake chain) and `test/x402-offer.test.mjs` (every resident's route answers 402 with the right USDs offer, against a stand-in facilitator).
-- CI: actions pinned to the v4 commit SHAs, 20-minute timeout. `.env.example` covers every variable, `.editorconfig` matches the code (tabs in `mcp/`), and the README config table is complete.
-- DX: CHANGELOG.md (Keep a Changelog), reconstructed from git history and the v0.1.0 release.
+- Security (5ea5217): server config is validated at startup (`server/config.mjs`). A safety limit that didn't parse (`MAX_PAYMENTS_PER_DAY=720/day`) used to become NaN and silently switch off the daily cap or rate limit in live mode. Unknown `WORLD_MODE` values are rejected, and every problem is listed in one error.
+- Correctness (5ea5217): on restart, today's payment count is rebuilt from the whole receipt log (`server/receipts.mjs`), not the last 200 lines, so restarts no longer reset the daily cap. Corrupt lines are skipped instead of crashing startup, and simulated visitor purchases don't count toward the residents' cap.
+- Security (5ea5217): fixed XSS in the HUD. `?server=` can point the page at any world server, and receipt hashes, wallet addresses, ids and need values reached `innerHTML`/`style` unescaped. Rendering now goes through `src/hud-html.js`, and DOM lookups no longer build CSS selectors from server data.
+- Security (106cd70): MCP world-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB, which closes an SSRF path to cloud instance metadata from local installs. MCP 1.1.2 in every manifest (unpublished).
+- Reliability (106cd70): WebSocket frame cap of 4 KB (the `ws` default was 100 MB), `MAX_SPECTATORS`, slow readers dropped past 2 MB buffered, 30 s heartbeats. Graceful SIGTERM/SIGINT: no new payments, wait for one in flight, save the yield ledger, exit.
+- CI/DX (2a4d8be): actions pinned to v4 commit SHAs, job timeout, complete `.env.example`, `.editorconfig` matching the code, full README config table. CHANGELOG.md (106cd70).
+- Correctness + tests (483baa4): `toAtomic` rejects amounts past the token's decimals (viem rounded them silently). New tests: exact conversion, a 2000-case round-trip property test, the Permit2 offer shape, yield accounting, APR maths, and every resident's real 402 offer against a stand-in facilitator.
+- SEO (967a726): one h1 per page (the noscript fallback duplicated it), a real `404.html` (Pages was answering every unknown path with the home page and a 200), and removed a false "MCP Registry" badge (not listed there yet). Tests for each.
+- Accessibility (ee15d52): canvas `role=img` with a description, a polite live region for receipts, `aria-expanded` on the feed toggle, visible focus outlines, reduced motion, Escape closes the resident panel.
+- Docs (1ad662b): `docs/ARCHITECTURE.md` (mermaid flow, components, trust-boundary table), CODE_OF_CONDUCT, SUPPORT, ROADMAP, PR template, feature-request form, `.cursor/rules/agents.mdc`; AGENTS.md updated.
+- Launch (13f578f): `docs/launch/LAUNCH_KIT.md` (copy blocks, Show HN, Product Hunt, Reddit, thread, LinkedIn, article outlines, video script, entries for five verified awesome-lists, directory submissions, checklist) and `docs/launch/good-first-issues.md` (six real issues). Nothing posted.
+- Feature (cc3abf8): testnet live mode. `NETWORK=arbitrum-sepolia` pays in Circle's test USDC (EIP-3009) on Arbitrum Sepolia through the USDs facilitator, so real x402 settlement can be proven without real money. Live mode checks the RPC's chain id against `NETWORK` and refuses to start on a mismatch. The HUD shows TESTNET and links only to allowlisted explorers. `/api/state` names the network and currency.
+- MCP (this commit): `get_world_state` reports the server's currency and network instead of always saying USDs.
 
 ## Verified
-- `npm test`: all root and MCP tests pass (new: `test/server-config.test.mjs`, `test/hud-html.test.mjs`, `test/server.e2e.test.mjs`, which boots the real server, `mcp/test/world-server.test.mjs`).
+- `npm test`: 51 root tests + 13 MCP tests pass. New suites: `test/server-config.test.mjs`, `test/hud-html.test.mjs`, `test/server.e2e.test.mjs` (boots the real server: hello frame, 1009 on oversize frames, 1013 past the spectator cap, clean SIGTERM, bad config exits 1), `test/usds.test.mjs`, `test/x402-offer.test.mjs`, `test/networks.test.mjs` (including a live-mode wrong-chain refusal against a fake RPC), `mcp/test/world-server.test.mjs`.
 - `npm audit --omit=dev`: 0 vulnerabilities in the root and in `mcp/`.
-- `npm run build` succeeds.
-- `MAX_PAYMENTS_PER_DAY=720/day node server/index.mjs` exits 1 with the problem listed. With defaults it starts in sim mode (~35 s on this box) and `/api/state` reports cap 720 and interval 120 s.
+- `npm run build` succeeds, and `dist/` contains 404.html and every discovery file.
+- With defaults the server starts in sim mode (~35 s on this box) and `/api/state` reports cap 720 and interval 120 s. A real Arbitrum read returned APR 3.11 %.
+- Scripted with Playwright: see "Failed" for the visual run.
 
 ## Failed
+- Visual/browser flow on this machine: headless Chromium under SwiftShader with a load average of 50–80 from other sessions could not take a screenshot of the WebGL page within 4–5 minutes (two attempts; one was killed with SIGKILL when the session ended). `pwtool/flow.mjs` (scratch) scripts the checks: loading clears, OFFLINE SIM badge, 8 cards, the detail panel opens and Escape closes it, aria-expanded on the feed toggle, about page with one h1, no horizontal overflow on a 390 px phone, no console errors. A third run's result is recorded below if it finished.
+- Not run: a real testnet settlement. It needs funded test wallets and a running facilitator (see Awaiting owner).
 
 ## Skipped
+- Smart-contract checks → no contracts in this repo.
+- CLI checklist → no CLI beyond npm scripts.
+- Translated READMEs → seeded as good-first-issue #6 instead.
+- ESLint → seeded as good-first-issue #5. No linter today; `.editorconfig` added.
+- i18n of the app and PWA offline → low value for a live-data 3D demo; `site.webmanifest` already exists.
+- Major upgrades of GitHub Actions (v4 → v7) → Actions is billing-locked on this account, so CI can't prove them. Pinned v4 SHAs instead.
+- Telemetry/analytics → not added: owner decision.
+- FUNDING.yml → not added: owner decision (GitHub Sponsors or not).
+- `player-mode` branch → belongs to another session; not touched.
 
 ## Awaiting owner
-- Branch `player-mode` (pushed `e176a05`, plus 8 unpushed commits in the peer session's clone `~/usds-city`) has not been merged into main. Left untouched: it belongs to another session. Merge it, or delete it once its work has landed.
+1. **Redeploy the site.** The HUD XSS fix isn't live until then. Needs the Cloudflare token in `~/.config/forklift-simulator/cloudflare.env`:
+   `cd <repo> && npm ci && npm run build && set -a && . ~/.config/forklift-simulator/cloudflare.env && set +a && npx wrangler@4 pages deploy dist --project-name usds-city --branch main`
+2. **Publish MCP 1.1.2 and redeploy the Worker** (SSRF hardening, currency in `get_world_state`): `cd mcp && npm publish --access public && npx wrangler deploy`. Needs npm login as nirholas and the Cloudflare token.
+3. **MCP Registry:** `mcp-publisher login github` (device code), then `mcp-publisher publish` from the repo root.
+4. **First real settlement, on testnet:** run the USDs facilitator with `ENABLE_ARBITRUM_SEPOLIA=true TESTNET_ONLY=true` and a Sepolia-ETH-funded key; `npm run keys`; fund each resident at faucet.circle.com (Arbitrum Sepolia USDC); then `WORLD_MODE=live NETWORK=arbitrum-sepolia FACILITATOR_URL=http://127.0.0.1:3402 npm run server`. Needs test funds only.
+5. **Repository settings:** enable Discussions; upload `public/og.jpg` as the social preview (Settings → General; there's no API for it); paste the issues from `docs/launch/good-first-issues.md`.
+6. **Launch posts and listings:** everything in `docs/launch/LAUNCH_KIT.md` (Show HN, Product Hunt, Reddit, X/Bluesky/Farcaster, awesome-list PRs, Smithery/Glama/PulseMCP/mcp.so).
+7. **Release v0.2.0** once 1 and 2 are done: move CHANGELOG "Unreleased" under `[0.2.0]`, then `git tag v0.2.0 && git push origin v0.2.0 && gh release create v0.2.0 --notes-file <section>`.
+8. **The facilitator itself** (`x402.sperax.io`) was down as of 2026-12-13: it runs on Cloud Run and GCP is gone. Live mode needs a reachable facilitator. A Cloudflare Worker port exists in three.ws `cloudflare/x402-facilitator`.
+9. **Branch `player-mode`:** merge or delete once its work has landed (another session's work).
 
 ## Backlog
+Ranked by impact/effort.
+1. (High/Med) Prove testnet settlement end to end in CI against an Arbitrum Sepolia fork (needs Foundry anvil; installing it was blocked by the permission classifier on this box).
+2. (High/Low) Hosted world server in sim mode, so the public site shows a server simulation and other agents can use `get_world_state` without running anything.
+3. (Med/Low) World server `/openapi.json` (good-first-issue #1).
+4. (Med/Low) `npm run doctor` (good-first-issue #2).
+5. (Med/Med) Visual regression screenshots generated by script on a machine with a GPU (the scripted flow is in the scratch `pwtool/flow.mjs`; worth committing as `scripts/check-ui.mjs` once it has completed once).
+6. (Low/Low) Count only receipts of the current mode toward the daily cap when one state dir is reused across modes (today it over-counts, the safe direction).
+7. (Low/Med) ESLint + Prettier, translations, keyboard resident cycling (good-first-issues #3, #5, #6).
 
 ## Ideas for other repos
 - `server/config.mjs` pattern: validate every numeric safety limit and fail fast; never `Number(env.X || default)`.
+- `src/hud-html.js` pattern: pure HTML builders for anything a remote server can influence, with an XSS regression test that feeds hostile values.
+- `mcp/city.mjs` `getJson`: `redirect: 'manual'`, a metadata/link-local host denylist and a reply-size cap for any tool that fetches a user-supplied URL.
+- Chain-id guard at startup for anything with mainnet/testnet modes.
+- Tests that boot the real server as a child process (`test/server.e2e.test.mjs`) catch wiring bugs unit tests miss.

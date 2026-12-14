@@ -185,7 +185,9 @@ const tools = [
 		annotations: { ...READ_ONLY, idempotentHint: false, openWorldHint: true },
 		async handler({ server }) {
 			const s = await worldState(server);
-			return { data: s, text: `Mode ${s.mode}${s.note ? ` (${s.note})` : ''}. Payments today: ${s.paymentsToday}/${s.maxPaymentsPerDay}. USDs APR: ${s.chain?.apr != null ? `${Number(s.chain.apr).toFixed(2)}%` : 'n/a'}. Governor: ${s.governor || 'ready'}.\n\n${(s.agents || []).map((a) => `- ${a.name}: ${a.balance} USDs, yield ${a.yieldEarned}, ${a.address}`).join('\n')}` };
+			const cur = typeof s.currency === 'string' ? s.currency.slice(0, 10) : 'USDs';
+			const where = s.network?.name ? ` on ${String(s.network.name).slice(0, 40)}${s.network.testnet ? ' (testnet, no real money)' : ''}` : '';
+			return { data: s, text: `Mode ${s.mode}${where}${s.note ? ` (${s.note})` : ''}. Payments today: ${s.paymentsToday}/${s.maxPaymentsPerDay}. USDs APR: ${s.chain?.apr != null ? `${Number(s.chain.apr).toFixed(2)}%` : 'n/a'}. Governor: ${s.governor || 'ready'}.\n\n${(s.agents || []).map((a) => `- ${a.name}: ${a.balance} ${cur}, yield ${a.yieldEarned}, ${a.address}`).join('\n')}` };
 		},
 	},
 	{

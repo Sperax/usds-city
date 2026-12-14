@@ -14,7 +14,7 @@ and both use [Semantic Versioning](https://semver.org/).
 ### Security
 - World server: every safety limit (`PAY_MIN_INTERVAL_S`, `MAX_PAYMENTS_PER_DAY`, `MAX_PRICE`, `MIN_FACILITATOR_ETH` and the rest) is validated at startup, and the server refuses to start on a bad value. Before this, a value that did not parse switched the daily cap or rate limit off silently in live mode.
 - Site: escaped everything the HUD shows from a world server, and only well-formed transaction hashes and addresses become Arbiscan links. A link using `?server=` could previously inject markup.
-- MCP 1.1.2: world-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB.
+- MCP 1.1.2: `get_world_state` names the server's currency and network (a testnet server is no longer described as holding USDs). World-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB.
 
 ### Fixed
 - World server: today's payment count is rebuilt from the whole receipt log after a restart, so restarting no longer resets the daily cap. A corrupt receipt line is skipped instead of stopping startup. Simulated visitor purchases no longer count toward the residents' cap.
