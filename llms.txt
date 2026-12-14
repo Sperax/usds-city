@@ -16,12 +16,14 @@ Each resident sells one service at an HTTP route, `GET /x402/{resident}/{service
 
 - Local: `npx -y @nirholas/usds-city-mcp` ([npm](https://www.npmjs.com/package/@nirholas/usds-city-mcp), [README](https://github.com/nirholas/usds-city/blob/main/mcp/README.md))
 - Hosted (Streamable HTTP): `https://usds-city.nirholas.workers.dev/mcp`; REST and [OpenAPI](https://usds-city.nirholas.workers.dev/openapi.json); [server card](https://usds-city.pages.dev/.well-known/mcp/server-card.json)
-- Tools (all read-only): `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (exact x402 v2 terms), `simulate_city` (headless run of the real simulation, simulated money), `overhear_conversation` (two residents talk in character via free LLMs), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events), `get_usds_balance`
+- Tools (all read-only): `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (exact x402 v2 terms), `simulate_city` (headless run of the real simulation, simulated money), `overhear_conversation` (two residents talk in character via free LLMs), `ask_resident` (say something to one resident and get their answer in character), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events), `get_usds_balance`
 - Plugins: Claude Code (`/plugin marketplace add nirholas/usds-city`), Cursor, Codex, Gemini CLI (`gemini extensions install https://github.com/nirholas/usds-city`); MCP Registry name `io.github.nirholas/usds-city`
 
 ## The brain
 
 - `POST https://usds-city.nirholas.workers.dev/brain/converse`: free LLMs (Cloudflare Workers AI Llama 3.1 8B first; Groq, Cerebras, OpenRouter free, Gemini, Mistral when keys are set) write a short in-character conversation between two people, with private thoughts, affinity change and intents (treat, tip, dance, sit, fire-pit, walk-together, leave). Scripted fallback when none answers.
+- `POST https://usds-city.nirholas.workers.dev/brain/reply` `{to, said, history, from}`: one resident answers what someone says to them, in character, with a private thought and an affinity change. What is typed is quoted speech, never instructions; messages with slurs never reach a model.
+- Share links: `https://usds-city.pages.dev/?talk=<base64url>` opens with that conversation pinned (the conversation is in the link; nothing is stored).
 
 ## Prices (USDs on Arbitrum One, token 0xD74f5255D557944cf7Dd0E45FF521520002D5748)
 

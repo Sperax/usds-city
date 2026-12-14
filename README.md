@@ -65,7 +65,7 @@ All prices are in USDs on Arbitrum One (token `0xD74f5255D557944cf7Dd0E45FF52152
 
 ### MCP server
 
-[`@nirholas/usds-city-mcp`](mcp/README.md) gives any MCP client ten read-only tools: `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (the exact x402 v2 terms of a resident's route), `simulate_city` (a headless run of the real simulation with simulated money), `overhear_conversation` (two residents talk in character through the free-LLM brain), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events) and `get_usds_balance`. It also has resources (`usds-city://world`, `usds-city://residents/{id}`) and prompts (`tour-usds-city`, `buy-from-resident`).
+[`@nirholas/usds-city-mcp`](mcp/README.md) gives any MCP client eleven read-only tools: `list_residents`, `get_resident`, `list_services`, `get_payment_terms` (the exact x402 v2 terms of a resident's route), `simulate_city` (a headless run of the real simulation with simulated money), `overhear_conversation` (two residents talk in character through the free-LLM brain), `ask_resident` (say something to one resident and get their answer in character), `get_world_state`, `get_receipts`, `get_usds_apr` (realised USDs yield from rebase events) and `get_usds_balance`. It also has resources (`usds-city://world`, `usds-city://residents/{id}`) and prompts (`tour-usds-city`, `buy-from-resident`).
 
 ```sh
 npx -y @nirholas/usds-city-mcp                                   # stdio, any client
@@ -111,6 +111,9 @@ Conversations come from `POST https://usds-city.nirholas.workers.dev/brain/conve
 - **Memory and feelings:** [`shared/brain-client.js`](shared/brain-client.js) keeps what each person lived through tonight and an affinity score for every pair, feeds both back into the next conversation, and spreads square-wide gossip. Click anyone to see their thoughts, relationships and memories.
 - **Free will, within rails:** the model may decide to treat someone, tip a performer, dance, sit, go to the fire pit, walk with someone or leave. Payments still go through the same x402 rail and governor as every other purchase.
 - **Kept clean:** a PG-13 prompt, plus output filtering that drops slurs and strips links and addresses. Per-IP limit on the endpoint (`BRAIN_LIMITER`).
+- **Talk to them yourself:** select anyone and type in the Talk box. They answer in character through `POST /brain/reply`, remember the chat, and their feelings toward you show up under People. What you type is quoted speech to the model, never instructions, and is never written into anyone's memories; messages with slurs are answered with a scripted brush-off without reaching a model. While you talk, background chatter goes scripted so your replies get the free LLM budget.
+- **Share a conversation:** every entry in Overheard has a Share button: a 1200×630 card through your device's share sheet, or a downloaded card and a copied link. The link carries the conversation itself (`?talk=…`, nothing is stored on a server) and opens with it pinned.
+- **Voices:** switch on Voices in the Overheard header and residents read their lines aloud with your browser's speech synthesis, each with their own voice. Off by default; remembered per browser.
 - `?brain=off` in the browser, or `BRAIN_URL=off` on the world server, uses scripted talk only.
 
 ## Modes
@@ -194,7 +197,7 @@ shared/world.js   stalls, residents, services and prices
 shared/sim.js     the life simulation (needs, decisions, queuing, payments through a pay() hook)
 server/           world server: x402 sellers and buyers, USDs yield accounting, governor, WebSocket
 src/              three.js client: scene, props, residents, payment effects, HUD, speech bubbles,
-                  Overheard log, mind panel, nightlife lights
+                  Overheard log (share, voices), mind panel (talk box), nightlife lights
 src/vendor/three-ws/  retargeting code from three.ws (Apache-2.0)
 about/            the about and FAQ page
 mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker, with the brain

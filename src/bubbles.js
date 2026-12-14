@@ -121,6 +121,12 @@ export class Bubbles {
     return at - start;
   }
 
+  /** One line said right now, outside a conversation (a resident answering someone). Not sent to onLine. */
+  say(id, text) {
+    this.queue = this.queue.filter((q) => q.id !== id);
+    this.show(id, esc(text), lineSeconds(text) + 1.5);
+  }
+
   /** A private thought, shown in a dark bubble (for the selected person). */
   thought(id, text, seconds = 4) {
     this.show(id, esc(text), seconds, 'thought');

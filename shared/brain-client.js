@@ -10,8 +10,9 @@
  *
  *   const brain = createBrain();                       // default endpoint
  *   new CitySim({ ..., converse: brain.converse });
+ *   const r = await brain.reply(agent, 'Hi! What is good here?');   // someone talks to a resident
  */
-import { smalltalk } from './smalltalk.js';
+import { smalltalk, smallreply } from './smalltalk.js';
 
 export const BRAIN_URL = 'https://usds-city.nirholas.workers.dev/brain';
 
@@ -28,6 +29,10 @@ export const PERSONAS = {
 };
 
 const MEMORY = 12;
+const CHAT = 12; // turns kept per resident when someone talks to them
+const YOU = 'you'; // the person at the screen (or an agent) talking to residents
+// While someone is talking to a resident, the background chatter stays scripted so their replies get the LLM budget.
+const REPLY_PRIORITY_MS = 25000;
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 // Visitor slots keep their id (v0, v1, …) for every new arrival and count arrivals in gen.
 const genOf = (x) => x?.gen ?? 0;
@@ -61,8 +66,10 @@ export function createBrain(opts = {}) {
   const affinity = new Map(); // pair → number
   const recent = []; // square-wide happenings
   const people = new Map(); // id → { ref, gen }: the sim agent last seen under this id
+  const chats = new Map(); // id → { token, turns: [{ who: 'you' | 'them', text }] }
   let inFlight = 0;
   let lastAsk = -Infinity;
+  let lastReplyAt = -Infinity;
   let backoffUntil = 0;
   const stats = { llm: 0, scripted: 0, source: null };
 
@@ -82,6 +89,7 @@ export function createBrain(opts = {}) {
       if (x === id || y === id) affinity.delete(k);
     }
     people.delete(id);
+    chats.delete(id);
   }
 
   /** A new person under a known id (a visitor slot's next arrival) starts with a blank slate. */
@@ -113,17 +121,19 @@ export function createBrain(opts = {}) {
     };
   }
 
-  async function ask(body) {
+  /** POST to the brain; null on any failure. Background talk is paced; a reply to a person is not. */
+  async function ask(body, path = 'converse') {
     if (!url || !doFetch) return null;
     const now = Date.now();
-    if (inFlight >= maxInFlight || now - lastAsk < minGapMs || now < backoffUntil) return null;
+    if (now < backoffUntil) return null;
+    if (path === 'converse' && (inFlight >= maxInFlight || now - lastAsk < minGapMs || now - lastReplyAt < REPLY_PRIORITY_MS)) return null;
     inFlight++;
-    lastAsk = now;
+    if (path === 'converse') lastAsk = now;
     // One deadline for the request and the body read.
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-      const res = await doFetch(`${url.replace(/\/$/, '')}/converse`, {
+      const res = await doFetch(`${url.replace(/\/$/, '')}/${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -132,6 +142,7 @@ export function createBrain(opts = {}) {
       if (res.status === 429 || res.status >= 500) backoffUntil = Date.now() + (res.status === 429 ? 30000 : 10000);
       if (!res.ok) return null;
       const j = await res.json();
+      if (path === 'reply') return typeof j?.text === 'string' && j.text ? j : null;
       return Array.isArray(j?.lines) && j.lines.length ? j : null;
     } catch {
       backoffUntil = Date.now() + 8000;
@@ -184,8 +195,73 @@ export function createBrain(opts = {}) {
     return result(aff);
   }
 
+  /**
+   * Someone talks to a resident, who answers in character. Never rejects: falls back to a
+   * scripted answer when no LLM is free.
+   *
+   * @param {object} who  the sim agent, or a plain {id, name, role, needs?, act?, balance?}
+   * @param {string} said  what they say (trimmed to 200 characters)
+   * @param {object} [ctx]
+   * @param {number} [ctx.hour]  sim hour, for the time of night
+   * @param {string} [ctx.place]
+   * @param {string[]} [ctx.stalls]
+   * @param {string} [ctx.from]  how the resident sees the speaker, e.g. "a visitor called Sam"
+   * @param {*} [ctx.token]  identity of whoever holds the id now (a visitor slot's info object); a new token starts a new chat
+   * @returns {Promise<{text: string, emote: string, thought: string, delta: number, affinity: number, source: string, filtered?: boolean}>}
+   */
+  async function reply(who, said, ctx = {}) {
+    const id = who?.id;
+    const text = String(said ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!id || !text) return { text: '…', emote: 'shrug', thought: '', delta: 0, affinity: affinity.get(pairKey(id || '', YOU)) || 0, source: 'scripted' };
+    // A sim agent (with gen) is tracked like in converse(); a plain object defers to what we already know.
+    const seen = people.get(id);
+    if (seen) current(id);
+    else if (who.gen != null || who.def) track(who);
+    const agent = people.get(id)?.ref || who;
+    const gen = genOf(agent);
+    let chat = chats.get(id);
+    if (!chat || (ctx.token !== undefined && chat.token !== ctx.token)) {
+      chat = { token: ctx.token, turns: [] };
+      chats.set(id, chat);
+    }
+    const key = pairKey(id, YOU);
+    const body = {
+      to: person(agent),
+      said: text,
+      from: ctx.from || 'someone new on the square',
+      history: chat.turns.slice(-6),
+      time: hourText(ctx.hour),
+      place: ctx.place || 'the square',
+      stalls: ctx.stalls || [],
+      affinity: affinity.get(key) || 0,
+    };
+    lastReplyAt = Date.now();
+    let out = await ask(body, 'reply');
+    if (!out) out = smallreply(body, rand);
+    if (out.source === 'scripted') stats.scripted++;
+    else stats.llm++;
+
+    // They left while the resident was answering: nobody remembers this chat.
+    if (genOf(agent) !== gen || chats.get(id) !== chat) {
+      return { text: out.text, emote: out.emote || 'talk', thought: out.thought || '', delta: 0, affinity: affinity.get(key) || 0, source: out.source || 'llm', ...(out.filtered ? { filtered: true } : {}) };
+    }
+    // A filtered message is not repeated back, even into the chat log or the next prompt.
+    chat.turns.push({ who: YOU, text: out.filtered ? '(something rude)' : text }, { who: 'them', text: out.text });
+    while (chat.turns.length > CHAT) chat.turns.shift();
+    const delta = Math.max(-5, Math.min(5, Math.round(Number(out.affinity) || 0)));
+    const aff = Math.max(-100, Math.min(100, (affinity.get(key) || 0) + delta));
+    affinity.set(key, aff);
+    if (out.thought) thoughts.set(id, out.thought);
+    // Only the resident's own words go into memory, so what a visitor types never reaches other prompts.
+    if (chat.turns.length <= 2) remember(id, `A visitor came up to chat; I told them "${out.text}"`);
+    return { text: out.text, emote: out.emote || 'talk', thought: out.thought || '', delta, affinity: aff, source: out.source || 'llm', ...(out.filtered ? { filtered: true } : {}) };
+  }
+
   return {
     converse,
+    reply,
+    /** What someone and this resident have said to each other: [{who: 'you' | 'them', text}]. */
+    chatOf: (id) => [...(chats.get(current(id))?.turns || [])],
     /** Note something that happened, for memories and square-wide gossip. */
     note(text, ids = []) {
       for (const id of ids) remember(id, text);

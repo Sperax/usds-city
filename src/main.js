@@ -43,7 +43,25 @@ const person = (id) => residents.get(id) || visitors.get(id);
 const nameOf = (id) => (id === 'you' ? 'You' : person(id)?.info?.name || hud.names?.[id] || id);
 const bubbles = new Bubbles(person);
 const overheard = new Overheard({ nameOf, onSelect: (id) => select(id) });
-const mind = new Mind({ nameOf, onSelect: (id) => select(id) });
+const mind = new Mind({
+  nameOf,
+  onSelect: (id) => select(id),
+  // What the brain knows to answer in character: the person's look and role, plus their live needs and action.
+  agentOf: (id) => {
+    const info = person(id)?.info || {};
+    const s = snapById.get(id) || {};
+    return { id, name: info.name || nameOf(id), role: info.role, needs: s.needs, act: s.act };
+  },
+  whoOf: (id) => person(id)?.info,
+  hourOf: () => {
+    const m = /^(\d\d):(\d\d)$/.exec(document.getElementById('stat-clock')?.textContent || '');
+    return m ? Number(m[1]) + Number(m[2]) / 60 : null;
+  },
+  onExchange: (id, said, r) => {
+    bubbles.say(id, r.text);
+    overheard.chat(id, said, r);
+  },
+});
 let night = null;
 hud.visitorInfo = (id) => visitors.get(id)?.info;
 bubbles.onLine = (q) => overheard.line(q);

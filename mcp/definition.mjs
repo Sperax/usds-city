@@ -8,10 +8,10 @@ import pkg from './package.json' with { type: 'json' };
 import {
 	REPO, SITE, USDS, UserError, findResident, listResidents, useEnv, listServices, paymentTerms, residentInfo, simulate, usdsApr, usdsBalance, worldDocument, worldReceipts, worldState,
 } from './city.mjs';
-import { converse as brainConverse, parseRequest } from './brain.mjs';
-import { smalltalk } from './shared/smalltalk.js';
+import { converse as brainConverse, isBlocked, parseReplyRequest, parseRequest, reply as brainReply } from './brain.mjs';
+import { smallreply, smalltalk } from './shared/smalltalk.js';
 import { BRAIN_URL, PERSONAS } from './shared/brain-client.js';
-import { AGENTS, NEEDS } from './shared/world.js';
+import { AGENTS, NEEDS, STALLS } from './shared/world.js';
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true };
 const serverArg = {
@@ -178,6 +178,60 @@ const tools = [
 		},
 	},
 	{
+		name: 'ask_resident',
+		title: 'Talk to a resident',
+		description:
+			'Say something to one USDs City resident and get their answer, in character: a barista, baker, fruit seller, barber, chess hustler, DJ, busker or florist on a night-time square in Hamburg. Written by a free LLM (Cloudflare Workers AI, Llama 3.1 8B) with the resident\'s private thought and how their feelings toward you changed; scripted when no LLM answers. Pass earlier turns in history to keep a conversation going. Fiction from the simulation: nothing is paid, and residents give no financial advice.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				resident: { ...residentArg, description: 'Who to talk to: id, name, role or stall, e.g. "kofi" or "chess".' },
+				message: { type: 'string', minLength: 1, maxLength: 200, description: 'What you say to them.' },
+				history: {
+					type: 'array',
+					maxItems: 6,
+					description: 'Earlier turns of this conversation, oldest first: what you said (who "you") and what they answered (who "them").',
+					items: { type: 'object', properties: { who: { type: 'string', enum: ['you', 'them'] }, text: { type: 'string', maxLength: 200 } }, required: ['who', 'text'], additionalProperties: false },
+				},
+				as: { type: 'string', maxLength: 60, default: 'a visitor', description: 'How the resident sees you, e.g. "a tourist from Lisbon".' },
+				time: { type: 'string', maxLength: 5, default: '22:30', description: 'Clock time, HH:MM.' },
+			},
+			required: ['resident', 'message'],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+		async handler({ resident, message, history = [], as = 'a visitor', time = '22:30' }, ctx) {
+			const d = findResident(resident);
+			const req = parseReplyRequest({
+				to: { id: d.id, name: d.name, role: d.role, persona: PERSONAS[d.id] || '' },
+				said: message,
+				from: as,
+				history,
+				time,
+				place: 'the square',
+				stalls: STALLS.map((s) => `${s.service.label} (${s.service.price} USDs)`),
+			});
+			if (!req) throw new UserError('Say something to them: message cannot be empty.');
+			let out = null;
+			if (isBlocked(req.said)) out = { ...smallreply(req, Math.random, { blocked: true }), filtered: true };
+			else if (ctx?.env?.AI) {
+				const r = await brainReply(ctx.env, req);
+				if (!r.error) out = r;
+			} else {
+				try {
+					const res = await fetch(`${process.env.USDS_CITY_BRAIN_URL || BRAIN_URL}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req), signal: AbortSignal.timeout(20000) });
+					if (res.ok) out = await res.json();
+				} catch {}
+			}
+			if (!out?.text) out = smallreply(req);
+			const data = { resident: d.id, name: d.name, role: d.role, said: req.said, reply: out.text, emote: out.emote || 'talk', thought: out.thought || '', affinity: out.affinity ?? 0, source: out.source || 'llm', ...(out.filtered ? { filtered: true } : {}), simulated: true };
+			return {
+				data,
+				text: `${d.name} (${d.role}): ${out.text}${data.thought ? `\n\nThinking: "${data.thought}"` : ''}\nFeeling toward you: ${data.affinity > 0 ? '+' : ''}${data.affinity}\n\nWritten by ${data.source}.`,
+			};
+		},
+	},
+	{
 		name: 'get_world_state',
 		title: 'Live world state',
 		description: 'Read a running USDs City world server: its mode (live, sim), the realised USDs APR, the payment governor (why the next payment waits), each resident\'s wallet address, balance and on-chain yield, and recent receipts.',
@@ -237,6 +291,7 @@ USDs City (${SITE}) is a photoreal three.js city square where eight AI residents
 - Learn the world: list_residents, list_services, get_resident.
 - See the economy run: simulate_city (simulated money, deterministic per seed).
 - Hear the residents talk: overhear_conversation (free LLM dialogue in character, with thoughts and intents).
+- Talk to one yourself: ask_resident (they answer in character; pass history to keep going).
 - Pay a resident yourself: get_payment_terms, then any x402 client with USDs allowlisted.
 - Watch a running world server: get_world_state, get_receipts (pass server or set USDS_CITY_SERVER).
 - Chain data: get_usds_apr (realised yield), get_usds_balance.
