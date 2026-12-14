@@ -14,9 +14,41 @@
 import * as THREE from 'three';
 import { BENCHES, FIRE_PIT, STALLS, THREE_WS, WALK_RADIUS } from '../shared/world.js';
 import { Resident } from './residents.js';
+import { Errands } from './errands.js';
 
 const params = new URLSearchParams(location.search);
 const STORE = 'usds-city:player';
+const ERRAND_STORE = 'usds-city:errands';
+/** localStorage that never throws: private modes, sandboxed frames and corrupt values all read as empty. */
+const storage = {
+  get(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key) || 'null');
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* full or blocked: the session still works, it just isn't remembered */
+    }
+  },
+};
+const DEFAULT_SAVE = { avatar: 'realistic-female', gait: 'f', name: 'You', label: 'Realistic (feminine)' };
+/** A saved or linked choice, checked field by field so a bad value can't break the picker. */
+function cleanSave(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const str = (x, max) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : null);
+  return {
+    // A three.ws slug or an https link to a .glb; anything else falls back to the default body.
+    avatar: /^(https:\/\/\S+|[\w-]{1,80})$/.test(str(o.avatar, 400) || '') ? str(o.avatar, 400) : DEFAULT_SAVE.avatar,
+    gait: o.gait === 'm' || o.gait === 'f' ? o.gait : DEFAULT_SAVE.gait,
+    name: str(o.name, 24) || DEFAULT_SAVE.name,
+    label: str(o.label, 60) || 'Your agent',
+  };
+}
 const WALK = 1.6;
 const RUN = 3.8;
 const BUILT_IN = [
@@ -71,12 +103,16 @@ export class Player {
    * @param {(id) => void} o.select   select someone in the HUD
    * @param {(id) => string} o.nameOf
    */
-  constructor({ view, person, people, select, nameOf }) {
+  /**
+   * @param {() => string|null} [o.snapshot]  renders one frame and returns it as a data URL (photo mode)
+   */
+  constructor({ view, person, people, select, nameOf, snapshot = null }) {
     this.view = view;
     this.person = person;
     this.people = people;
     this.select = select;
     this.nameOf = nameOf;
+    this.snapshot = snapshot;
     this.sim = null;
     this.active = false;
     this.mode = 'third';
@@ -91,7 +127,9 @@ export class Player {
     this.moveTo = null;
     this.sub = null;
     this.joy = null;
-    this.saved = JSON.parse(localStorage.getItem(STORE) || 'null') || { avatar: 'realistic-female', gait: 'f', name: 'You', label: BUILT_IN[0].label };
+    this.saved = cleanSave(storage.get(STORE));
+    this.errands = new Errands({ store: { get: () => storage.get(ERRAND_STORE), set: (v) => storage.set(ERRAND_STORE, v) } });
+    this.escAt = 0;
     this.injectStyle();
     this.buildUi();
   }
@@ -102,6 +140,10 @@ export class Player {
     this.rail = playerRail;
     this.startBalance = startBalance;
     this.ui.play.hidden = false;
+    // ?play&avatar=<slug or .glb link>&name=…&gait=f|m: an invite link opens the picker with that body chosen.
+    if (params.get('avatar') || params.get('name')) {
+      this.saved = cleanSave({ ...this.saved, ...(params.get('avatar') && { avatar: params.get('avatar'), label: 'Linked agent' }), ...(params.get('name') && { name: params.get('name') }), ...(params.get('gait') && { gait: params.get('gait') }) });
+    }
     if (params.has('play')) this.openPicker();
   }
 
@@ -161,6 +203,29 @@ export class Player {
 .pl-joy i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(124,242,200,0.5); }
 .playing.touch .pl-joy { display: block; }
 .playing .roster-panel { opacity: 0.35; }
+.playing .brand { display: none; }
+.pl-bar .sim { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #ffc46b; padding: 3px 7px; border-radius: 999px; background: rgba(255,196,107,0.12); }
+.pl-errands { position: fixed; left: 16px; top: 16px; z-index: 6; width: 290px; display: none; pointer-events: auto; background: rgba(12,11,15,0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; color: #f3efe8; font: 12.5px/1.4 system-ui, sans-serif; backdrop-filter: blur(8px); }
+.playing .pl-errands { display: block; }
+.pl-errands > button { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: baseline; padding: 11px 14px 9px; cursor: pointer; border-radius: 14px; }
+.pl-errands > button:focus-visible { outline: 2px solid #7cf2c8; outline-offset: -2px; }
+.pl-errands h3 { margin: 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(243,239,232,0.5); font-weight: 600; }
+.pl-errands .n { font: 600 12px ui-monospace, monospace; color: #7cf2c8; }
+.pl-errands ul { list-style: none; margin: 0; padding: 0 10px 10px; }
+.pl-errands.shut ul { display: none; }
+.pl-errands li { display: flex; gap: 8px; align-items: baseline; padding: 4px 4px; color: rgba(243,239,232,0.85); }
+.pl-errands li i { flex: none; width: 13px; height: 13px; border-radius: 4px; border: 1.5px solid rgba(243,239,232,0.35); transform: translateY(2px); }
+.pl-errands li.done { color: rgba(243,239,232,0.45); text-decoration: line-through; }
+.pl-errands li.done i { background: #7cf2c8; border-color: #7cf2c8; }
+.pl-errands li small { margin-left: auto; font-family: ui-monospace, monospace; color: rgba(243,239,232,0.45); }
+.pl-errands li.flash { animation: pl-flash 1.2s ease-out; }
+@keyframes pl-flash { 0% { background: rgba(124,242,200,0.35); } 100% { background: transparent; } }
+.pl-errands .all { padding: 0 14px 12px; color: #7cf2c8; display: none; }
+.pl-errands.complete .all { display: block; }
+.pl-flashbulb { position: fixed; inset: 0; z-index: 30; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.5s ease-out; }
+.pl-flashbulb.pop { opacity: 0.55; transition: none; }
+@media (max-width: 900px) { .pl-errands { top: auto; bottom: 200px; width: 240px; } }
+@media (prefers-reduced-motion: reduce) { .pl-errands li.flash, .pl-toast { animation: none; } .pl-flashbulb { display: none; } }
 .playing .tag.you b { color: #7cf2c8; }
 @media (max-width: 720px) { .pl-hint { display: none !important; } }
 `;
@@ -180,11 +245,13 @@ export class Player {
     const ui = (this.ui = {});
     ui.play = make('<button class="pl-play" hidden title="Walk around the square as your own three.ws avatar">▶ Play as your agent</button>');
     ui.play.addEventListener('click', () => this.openPicker());
-    ui.bar = make(`<div class="pl-bar"><b class="nm"></b><span class="w"></span>
+    ui.bar = make(`<div class="pl-bar" role="toolbar" aria-label="Play mode"><b class="nm"></b><span class="w" aria-live="off"></span><span class="sim" title="Simulated money. Nothing real moves.">SIMULATED</span>
       <button class="pl-btn" data-mode="first" title="First person (V)">1st</button>
       <button class="pl-btn" data-mode="third" title="Third person (V)">3rd</button>
       <button class="pl-btn" data-mode="free" title="Free camera (V)">Free</button>
       <button class="pl-btn" data-act="say" title="Type an order (Enter)">Say…</button>
+      <button class="pl-btn" data-act="photo" title="Save a photo of the square (P)" aria-label="Take a photo">📷</button>
+      <button class="pl-btn" data-act="invite" title="Copy a link that brings a friend in as your avatar">Invite</button>
       <button class="pl-btn" data-act="leave" title="Leave the square">Leave</button></div>`);
     ui.bar.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -192,8 +259,10 @@ export class Player {
       if (b.dataset.mode) this.setMode(b.dataset.mode);
       if (b.dataset.act === 'leave') this.leave();
       if (b.dataset.act === 'say') this.openSay();
+      if (b.dataset.act === 'photo') this.photo();
+      if (b.dataset.act === 'invite') this.invite();
     });
-    ui.hint = make('<div class="pl-hint"><kbd>WASD</kbd>move <kbd>Shift</kbd>run <kbd>V</kbd>view <kbd>E</kbd>buy <kbd>Enter</kbd>type an order · click someone to give orders · <kbd>Esc</kbd>back</div>');
+    ui.hint = make('<div class="pl-hint"><kbd>WASD</kbd>move <kbd>Shift</kbd>run <kbd>V</kbd>view <kbd>E</kbd>buy <kbd>Enter</kbd>type an order <kbd>P</kbd>photo · click someone to give orders · <kbd>Esc</kbd>back</div>');
     ui.prompt = make('<div class="pl-prompt"></div>');
     ui.prompt.addEventListener('click', () => this.buy());
     ui.orders = make('<div class="pl-orders"></div>');
@@ -213,7 +282,15 @@ export class Player {
         if (text) this.say(text);
       } else if (e.key === 'Escape') this.closeSay();
     });
-    ui.toasts = make('<div class="pl-toasts"></div>');
+    ui.toasts = make('<div class="pl-toasts" role="status" aria-live="polite"></div>');
+    ui.errands = make('<section class="pl-errands" aria-label="Today’s errands"><button aria-expanded="true"><h3>Today’s errands</h3><span class="n"></span></button><ul></ul><p class="all">All done for today. New errands tomorrow (UTC).</p></section>');
+    ui.errands.querySelector('button').addEventListener('click', () => {
+      const shut = ui.errands.classList.toggle('shut');
+      ui.errands.querySelector('button').setAttribute('aria-expanded', String(!shut));
+    });
+    if (matchMedia('(max-width: 900px)').matches) ui.errands.classList.add('shut');
+    ui.flashbulb = make('<div class="pl-flashbulb"></div>');
+    this.renderErrands();
     ui.cross = make('<div class="pl-cross"></div>');
     ui.joy = make('<div class="pl-joy"><i></i></div>');
     this.bindJoystick(ui.joy);
@@ -236,8 +313,8 @@ export class Player {
     const s = this.saved;
     const m = document.createElement('div');
     m.className = 'pl-modal';
-    m.innerHTML = `<div class="pl-card">
-      <h2>Step into USDs City</h2>
+    m.innerHTML = `<div class="pl-card" role="dialog" aria-modal="true" aria-labelledby="pl-title">
+      <h2 id="pl-title">Step into USDs City</h2>
       <p class="sub">Walk the square as your own three.ws avatar, buy from the stalls with a simulated wallet, and tell people what to do. No real money moves.</p>
       <div class="pl-row"><input type="text" class="nm" maxlength="24" placeholder="Your name"></div>
       <h4>Built-in bodies</h4><div class="pl-grid built"></div>
@@ -254,6 +331,8 @@ export class Player {
     this.modal = m;
     const $ = (sel) => m.querySelector(sel);
     $('.nm').value = s.name === 'You' ? '' : s.name;
+    // A linked or custom body isn't one of the tiles: show it in the link box so it's visible before loading.
+    if (!BUILT_IN.some((b) => b.avatar === s.avatar) && !/^https:\/\/[^/]*three\.ws\//.test(s.avatar)) $('.url').value = s.avatar;
     let choice = { avatar: s.avatar, gait: s.gait, label: s.label };
     const mark = () => {
       for (const el of m.querySelectorAll('.pl-av')) el.classList.toggle('on', el.dataset.avatar === choice.avatar);
@@ -274,18 +353,23 @@ export class Player {
       return b;
     };
     for (const b of BUILT_IN) $('.built').append(tile(b.avatar, b.label, null, b.gait));
+    let seq = 0;
     const search = async () => {
       const box = $('.gallery');
+      const mine = ++seq;
       box.innerHTML = '<p class="sub">Loading…</p>';
       try {
         const q = $('.q').value.trim();
-        const res = await fetch(`${THREE_WS}/api/avatars/public?limit=24${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+        const res = await fetch(`${THREE_WS}/api/avatars/public?limit=24${q ? `&q=${encodeURIComponent(q)}` : ''}`, { signal: AbortSignal.timeout?.(12000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const j = await res.json();
+        if (mine !== seq || this.modal !== m) return; // a newer search, or the picker closed
         const list = (j.avatars || []).filter((a) => a.model_url && a.source_meta?.is_rigged !== false && (a.model_category || 'avatar') === 'avatar');
         box.innerHTML = list.length ? '' : '<p class="sub">No rigged avatars found.</p>';
-        for (const a of list) box.append(tile(a.model_url, a.name || a.slug, a.thumbnail_url, null));
+        for (const a of list) box.append(tile(a.model_url, String(a.name || a.slug || 'Avatar').slice(0, 40), /^https:\/\//.test(a.thumbnail_url || '') ? a.thumbnail_url : null, null));
         mark();
       } catch {
+        if (mine !== seq) return;
         box.innerHTML = '<p class="sub">Could not reach the three.ws gallery. The built-in bodies still work.</p>';
       }
     };
@@ -303,18 +387,45 @@ export class Player {
         const avatar = /^https?:\/\//.test(url) ? url : url.replace(/^.*\/avatars\//, '').replace(/\.glb$/, '');
         choice = { avatar, gait: choice.gait, label: 'Your agent' };
       }
-      this.saved = { ...choice, name: $('.nm').value.trim() || 'You' };
-      localStorage.setItem(STORE, JSON.stringify(this.saved));
+      const next = cleanSave({ ...choice, name: $('.nm').value.trim() || 'You' });
+      if (url && next.avatar !== choice.avatar) {
+        $('.url').setCustomValidity('Use a three.ws avatar slug or an https:// link to a .glb');
+        $('.url').reportValidity();
+        $('.url').addEventListener('input', () => $('.url').setCustomValidity(''), { once: true });
+        return;
+      }
+      this.saved = next;
+      storage.set(STORE, this.saved);
       this.closePicker();
       this.enter();
     });
+    // Escape closes, Tab stays inside the card, Enter in the name box enters the square.
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        this.closePicker();
+      } else if (e.key === 'Tab') {
+        const f = [...m.querySelectorAll('button, input')].filter((el) => el.offsetParent !== null);
+        if (!f.length) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) (e.preventDefault(), last.focus());
+        else if (!e.shiftKey && document.activeElement === last) (e.preventDefault(), first.focus());
+      }
+    });
+    $('.nm').addEventListener('keydown', (e) => e.key === 'Enter' && $('.go').click());
+    m.addEventListener('click', (e) => e.target === m && this.closePicker());
+    this.lastFocus = document.activeElement;
     mark();
     search();
+    setTimeout(() => $('.nm').focus(), 0);
   }
 
   closePicker() {
-    this.modal?.remove();
+    if (!this.modal) return;
+    this.modal.remove();
     this.modal = null;
+    if (this.lastFocus?.isConnected) this.lastFocus.focus?.();
   }
 
   // ── Entering and leaving ───────────────────────────────────────
@@ -343,12 +454,17 @@ export class Player {
     body.target.copy(this.pos);
     try {
       await body.load();
+      if (this.body !== body) return; // left (or re-entered) while it loaded
       body.play('idle', 0);
       this.setMode(this.mode); // hide the body in first person now that it exists
+      this.renderErrands();
+      if (!this.errands.complete && this.errands.count === 0) this.toast('Today’s errands are on the left. Tick them all off!');
     } catch (e) {
       console.warn(e);
+      if (this.body !== body) return;
       this.toast('That avatar would not load. Try another one.', 'bad');
-      this.leave();
+      this.leave(true);
+      this.openPicker();
     }
   }
 
@@ -483,11 +599,16 @@ export class Player {
       if (k === 'Escape') {
         if (this.sub) return this.renderOrders((this.sub = null));
         if (this.target) return this.setTarget(null);
-        if (!document.pointerLockElement) this.leave();
-        return;
+        if (document.pointerLockElement) return;
+        // Leaving takes a second press, so the Esc that frees the mouse can't end the game by accident.
+        const now = performance.now();
+        if (now - this.escAt < 1600) return (this.escAt = 0), this.leave();
+        this.escAt = now;
+        return this.toast('Press Esc again to leave the square.');
       }
       if (k === 'v') return this.setMode({ third: 'first', first: 'free', free: 'third' }[this.mode]);
       if (k === 'e') return this.buy();
+      if (k === 'p' && !e.repeat) return this.photo();
       if (k === 'Tab') {
         e.preventDefault();
         return this.cycleTarget();
@@ -660,7 +781,7 @@ export class Player {
     const everyone = /\b(everyone|everybody|all of you|y'?all|people)\b/.test(t);
     const named = [...this.people()]
       .filter((p) => p.group.visible && p !== this.body && p.info?.name)
-      .map((p) => ({ id: p.info.id, i: t.search(new RegExp(`\\b${p.info.name.toLowerCase()}\\b`)) }))
+      .map((p) => ({ id: p.info.id, i: t.search(new RegExp(`\\b${p.info.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)) }))
       .filter((x) => x.i >= 0)
       .sort((a, b) => a.i - b.i);
     const stall = STALL_WORDS.find(([re]) => re.test(t))?.[1];
@@ -681,9 +802,13 @@ export class Player {
     if (verb === 'tip') arg = named[1]?.id;
     if (everyone && who.length > 10) who = who.slice(0, 10);
     let ok = 0;
-    for (const id of who) if (this.sim.command(id, verb, arg).ok) ok++;
+    let last;
+    for (const id of who) {
+      last = this.sim.command(id, verb, arg);
+      if (last.ok) ok++;
+    }
     if (who.length === 1) {
-      return ok ? this.toast(`${this.nameOf(who[0])}: ${ACK[verb]?.(arg) || 'On it.'}`, 'good') : this.toast(`${this.nameOf(who[0])} can't do that right now.`, 'bad');
+      return ok ? this.toast(`${this.nameOf(who[0])}: ${ACK[verb]?.(arg) || 'On it.'}`, 'good') : this.toast(`${this.nameOf(who[0])} can't: ${last?.reason || 'not right now'}`, 'bad');
     }
     this.toast(`${ok} of ${who.length} people nearby: ${ACK[verb]?.(arg) || 'on it'}`, ok ? 'good' : 'bad');
   }
@@ -717,11 +842,91 @@ export class Player {
   /** Simulation events that concern the player. */
   event(e) {
     if (!this.active) return;
+    const finished = this.errands.record(e);
+    if (finished.length) {
+      this.renderErrands(finished.map((x) => x.id));
+      for (const x of finished) this.toast(`Errand done: ${x.text} (${this.errands.count}/${this.errands.list.length})`, 'good');
+      if (this.errands.complete) this.toast('Every errand done. The square owes you one.', 'good');
+    } else if (e?.type === 'command' || e?.type === 'pay:ok') this.renderErrands();
     if (e.buyer === 'you' && e.type === 'pay:ok') {
       this.balance = this.sim.player?.balance ?? this.balance;
       this.toast(`Paid ${e.price} USDs: ${e.label} from ${this.nameOf(e.seller)}. Enjoy!`, 'good');
     } else if (e.buyer === 'you' && e.type === 'pay:fail') this.toast(`Payment failed: ${e.error}`, 'bad');
     else if (e.type === 'treat' && e.to === 'you') this.toast(`${e.fromName || this.nameOf(e.from)} brought you a ${String(e.label).toLowerCase()}!`, 'good');
+  }
+
+  // ── Errands, photos, invites ───────────────────────────────────
+
+  renderErrands(flash = []) {
+    const el = this.ui.errands;
+    const rows = this.errands.rows();
+    el.querySelector('.n').textContent = `${this.errands.count}/${rows.length}`;
+    el.classList.toggle('complete', this.errands.complete);
+    const ul = el.querySelector('ul');
+    ul.replaceChildren(
+      ...rows.map((r) => {
+        const li = document.createElement('li');
+        li.className = `${r.done ? 'done' : ''} ${flash.includes(r.id) ? 'flash' : ''}`.trim();
+        li.append(document.createElement('i'), document.createTextNode(r.text));
+        if (r.need > 1 && !r.done) {
+          const sm = document.createElement('small');
+          sm.textContent = `${r.have}/${r.need}`;
+          li.append(sm);
+        }
+        li.setAttribute('aria-label', `${r.text}: ${r.done ? 'done' : `${r.have} of ${r.need}`}`);
+        return li;
+      }),
+    );
+  }
+
+  /** Save the current view as a JPEG (the 3D scene; name tags and panels are HTML and stay out). */
+  photo() {
+    if (!this.active || !this.snapshot) return;
+    let url;
+    try {
+      url = this.snapshot();
+    } catch (e) {
+      console.warn(e);
+    }
+    if (!url || !url.startsWith('data:image')) return this.toast('Could not take a photo on this device.', 'bad');
+    const f = this.ui.flashbulb;
+    f.classList.add('pop');
+    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('pop')));
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const name = `usds-city-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.jpg`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    this.toast(`Photo saved: ${name}`, 'good');
+  }
+
+  /** A link that opens play mode with this body and name already chosen. */
+  inviteUrl() {
+    const u = new URL(location.origin + location.pathname);
+    u.searchParams.set('play', '1');
+    u.searchParams.set('avatar', this.saved.avatar);
+    u.searchParams.set('gait', this.saved.gait);
+    return u.toString();
+  }
+
+  async invite() {
+    const url = this.inviteUrl();
+    const text = `Come walk USDs City with me: AI agents paying each other in Sperax USDs.`;
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: 'USDs City', text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      this.toast('Invite link copied. It opens play mode with your avatar picked.', 'good');
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+      window.prompt('Copy this invite link:', url);
+    }
   }
 
   // ── Per frame ──────────────────────────────────────────────────

@@ -108,6 +108,42 @@ test('converse hook: chats carry the lines, failures stay silent', async () => {
   assert.equal(d.script.steps.length, 2);
 });
 
+test('converse hook: a reply for a visitor whose slot changed hands is dropped', async () => {
+  const pending = [];
+  const sim = new CitySim({
+    seed: 11,
+    canPay: () => ({ ok: false, reason: 'test' }),
+    pay: async () => ({}),
+    visitors: { count: 1, budget: () => 1, canPay: () => ({ ok: false, reason: 'test' }), pay: async () => ({}) },
+    // Hold every reply until the test releases it, like a slow model.
+    converse: (a, b) => new Promise((resolve) => pending.push(() => resolve({ lines: [{ speaker: a.id, text: `Hi ${b.def.name}` }] }))),
+  });
+  const [r] = sim.agents;
+  const v = sim.visitors[0];
+  sim.spawnVisitor(v, true);
+  const first = v.def.name;
+  const talks = [];
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    for (const e of sim.drainEvents()) if (e.type === 'talk') talks.push(e);
+  };
+  sim.chat(r, v);
+  await settle();
+  assert.equal(pending.length, 1);
+  // The visitor leaves; someone new takes the slot and talks to the same resident.
+  sim.spawnVisitor(v, true);
+  sim.chat(r, v);
+  await settle();
+  assert.equal(pending.length, 2);
+  pending[0]();
+  await settle();
+  assert.equal(talks.length, 0, `the reply meant for ${first} is not said to ${v.def.name}`);
+  pending[1]();
+  await settle();
+  assert.equal(talks.length, 1);
+  assert.equal(talks[0].lines[0].text, `Hi ${v.def.name}`);
+});
+
 test('the player walks in, buys, and gives orders that respect the rails', async () => {
   let now = 0;
   const wallet = { canPay: (p, price) => (p.balance >= price ? { ok: true } : { ok: false, reason: 'empty' }), pay: async (p, seller, svc) => { p.balance -= Number(svc.price); seller.balance += Number(svc.price); return { tx: null }; } };

@@ -18,7 +18,7 @@ Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, 
 
 - [What makes it different](#what-makes-it-different)
 - [How a purchase works](#how-a-purchase-works)
-- [Residents and prices](#residents-and-prices)
+- [Residents and prices](#residents-and-prices) · [Play mode](#play-mode)
 - [For AI agents: MCP server, plugins, discovery](#for-ai-agents)
 - [Modes](#modes) · [Safety rails](#safety-rails-live-mode) · [Run it](#run-it) · [Configuration](#configuration) · [API](#api)
 - [Project layout](#project-layout) · [FAQ](#faq) · [Contributing](#contributing) · [Credits](#credits) · [Licence](#licence)
@@ -60,6 +60,18 @@ All prices are in USDs on Arbitrum One (token `0xD74f5255D557944cf7Dd0E45FF52152
 | Juno | DJ | Boombox Corner | Dance set | 0.03 | `/x402/juno/dance-set` |
 | Sol | Busker | Busker Spot | Song request | 0.02 | `/x402/sol/song` |
 | Lena | Florist | Flower Stall | Bouquet | 0.06 | `/x402/lena/bouquet` |
+
+## Play mode
+
+On the public demo, press **▶ Play as your agent** (or open [`/?play`](https://usds-city.pages.dev/?play)) to walk the square yourself. Pick a built-in body, search the public three.ws gallery, or give the slug or `.glb` link of your own three.ws agent. You get a simulated wallet of 5 USDs. Nothing real moves.
+
+- **Move:** `WASD` (or the on-screen stick on touch screens), `Shift` to run. `V` switches between third person, first person and the free camera.
+- **Buy:** walk up to a stall and press `E`. You queue and pay on the same rails as everyone else, and the receipt shows up in the feed.
+- **Give orders:** click someone (or press `Tab` to cycle through the people nearby, nearest first) and pick from the menu, or press `Enter` and type, e.g. "Mara, follow me", "everyone dance" or "Kofi, get me a croissant". Orders run through the simulation's `command()` API, so anything that costs money is checked against the buyer's balance like any other purchase.
+- **Daily errands:** five small goals a day, the same for everyone (UTC), such as "buy from three different stalls" or "get someone to bring you a treat". They are ticked off from the simulation's own events, and progress is kept in your browser until the day ends.
+- **Photos and invites:** `P` (or 📷) saves a JPEG of the view. **Invite** copies a link like `/?play=1&avatar=<slug>&gait=f` that opens play mode with your body already picked. `Esc` twice leaves the square.
+
+Play mode needs the simulation running in your browser, so it is not offered when the page is connected to a world server.
 
 ## For AI agents
 
@@ -194,7 +206,7 @@ shared/world.js   stalls, residents, services and prices
 shared/sim.js     the life simulation (needs, decisions, queuing, payments through a pay() hook)
 server/           world server: x402 sellers and buyers, USDs yield accounting, governor, WebSocket
 src/              three.js client: scene, props, residents, payment effects, HUD, speech bubbles,
-                  Overheard log, mind panel, nightlife lights
+                  Overheard log, mind panel, nightlife lights, play mode (player.js)
 src/vendor/three-ws/  retargeting code from three.ws (Apache-2.0)
 about/            the about and FAQ page
 mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker, with the brain
