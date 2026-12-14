@@ -116,12 +116,15 @@ export function createScene(container) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   composer.addPass(new RenderPass(scene, camera));
   let ao = null;
-  if (QUALITY !== 'low' && params.get('ao') !== '0') {
+  // Full-resolution AO on high only. N8AO's halfRes mode breaks three r187's
+  // render-target state, and the next PMREM bake (the HDRI) then throws, so
+  // medium (the default on phones and tablets) leaves AO off. ?ao=1 forces it on.
+  if ((QUALITY === 'high' || params.get('ao') === '1') && params.get('ao') !== '0') {
     ao = new N8AOPostPass(scene, camera, container.clientWidth, container.clientHeight);
     ao.configuration.aoRadius = 1.2;
     ao.configuration.distanceFalloff = 0.6;
     ao.configuration.intensity = 2.4;
-    ao.configuration.halfRes = QUALITY !== 'high';
+    ao.configuration.halfRes = false;
     ao.configuration.gammaCorrection = false;
     composer.addPass(ao);
   }

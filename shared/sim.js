@@ -451,11 +451,14 @@ export class CitySim {
       recent: this.recent.slice(-3),
       stalls: STALLS.filter((st) => this.owners[st.id]?.state === 'work').map((st) => `${st.service.label} ${st.service.price} USDs at ${this.owners[st.id].def.name}'s ${st.name}`),
     };
+    // A visitor's slot may go to someone new before the reply lands: then it is not theirs to say.
+    const gens = [a.gen, b.gen];
+    const same = () => a.gen === gens[0] && b.gen === gens[1] && (!a.visitor || a.active) && (!b.visitor || b.active);
     Promise.resolve()
       .then(() => this.converse(a, b, ctx))
       .then((res) => {
         const lines = Array.isArray(res?.lines) ? res.lines.slice(0, 8).filter((l) => l && typeof l.text === 'string') : [];
-        if (!lines.length) return;
+        if (!lines.length || !same()) return;
         if (!counter && (a.partner !== b.id || b.partner !== a.id)) return;
         const clean = lines.map((l) => ({ speaker: String(l.speaker), text: l.text.slice(0, 240), emote: l.emote ? String(l.emote) : undefined }));
         const { lines: _l, ...extra } = res;
@@ -689,6 +692,16 @@ export class CitySim {
       return;
     }
     const owner = this.owners[stall.id];
+    // A resident with customers at their own stall goes back to serve them,
+    // unless they are about to be served here. (Two owners each waiting in the
+    // other's line would otherwise wait for each other.)
+    if (!a.visitor && this.lines[a.def.stall].length && (owner.state !== 'work' || idx > 0)) {
+      this.release(a);
+      a.treatFor = null;
+      a.state = 'decide';
+      a.act = 'Customers waiting at my stall';
+      return;
+    }
     a.queueTime += dt;
     const patience = a.visitor ? VISITOR_PATIENCE : QUEUE_PATIENCE;
     const giveUp = () => {
@@ -923,6 +936,15 @@ export class CitySim {
     owner.anim = 'serve';
     owner.act = `Serving ${a.def.name}: ${svc.label} for ${to.def.name} (paid)`;
     this.release(a);
+    if (to.player) {
+      // The player keeps moving: chase them down and hand it over.
+      a.state = 'follow';
+      a.followId = 'you';
+      a.timer = 75;
+      a.delivery = { service: svc.id, label: svc.label, price: svc.price };
+      a.act = `Bringing ${to.def.name} a ${svc.label.toLowerCase()}`;
+      return;
+    }
     const p = { x: to.x + 0.6, z: to.z + 0.6 };
     this.goTo(a, p, () => {
       a.ry = yawTo(a, to);
@@ -1136,10 +1158,20 @@ export class CitySim {
     a.timer -= dt;
     if (!p || a.timer <= 0) {
       a.followId = null;
+      a.delivery = null;
       a.state = 'decide';
       return;
     }
     const d = dist(a, p);
+    if (d <= 1.7 && a.delivery) {
+      const dv = a.delivery;
+      a.delivery = null;
+      a.followId = null;
+      a.ry = yawTo(a, p);
+      this.emit('treat', { from: a.id, to: 'you', service: dv.service, label: dv.label, price: dv.price, fromName: a.def.name, toName: p.def.name });
+      this.note(`${a.def.name} treated ${p.def.name} to a ${dv.label.toLowerCase()}`);
+      return this.wait(a, 'pause', 4, 'wave', `Gave ${p.def.name} a ${dv.label.toLowerCase()}`);
+    }
     if (d > 1.7) {
       const speed = d > 4 ? 3.2 : WALK_SPEED * 1.2;
       a.anim = d > 4 ? 'run' : 'walk';

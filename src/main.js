@@ -10,6 +10,7 @@ import { Bubbles } from './bubbles.js';
 import { Overheard } from './overheard.js';
 import { Mind } from './mind.js';
 import { addNightlife } from './nightlife.js';
+import { Player } from './player.js';
 import { AGENTS, visitorLook } from '../shared/world.js';
 
 const container = document.getElementById('world');
@@ -36,11 +37,12 @@ function select(id) {
   follow = id ? residents.get(id) || visitors.get(id) || null : null;
   for (const r of residents.values()) r.ring.visible = r.info.id === id;
   for (const v of visitors.values()) v.ring.visible = v.info.id === id;
+  player?.onSelected(id);
 }
 
 // ── Conversations and nightlife: speech bubbles, the Overheard log, the mind panel ──
 const person = (id) => residents.get(id) || visitors.get(id);
-const nameOf = (id) => (id === 'you' ? 'You' : person(id)?.info?.name || hud.names?.[id] || id);
+const nameOf = (id) => (id === 'you' ? player?.name || 'You' : person(id)?.info?.name || hud.names?.[id] || id);
 const bubbles = new Bubbles(person);
 const overheard = new Overheard({ nameOf, onSelect: (id) => select(id) });
 const mind = new Mind({ nameOf, onSelect: (id) => select(id) });
@@ -56,6 +58,9 @@ function conversationEvent(e) {
   else if (e.type === 'gift') overheard.note(`${nameOf(e.from)} gave ${nameOf(e.to)} a bouquet`);
 }
 // ── end conversations and nightlife ──
+// ── Play mode: walk the square as your own three.ws avatar and give people orders ──
+const player = new Player({ view, person, people: () => [...residents.values(), ...visitors.values()], select, nameOf });
+// ── end play mode ──
 hud.onSelect = select;
 view.renderer.domElement.addEventListener('dblclick', () => select(null));
 // Grabbing the view by hand stops following.
@@ -89,10 +94,12 @@ async function boot() {
     onSnap: (snap) => applySnap(snap, false),
     onState: (state) => hud.setState(state),
     onBrain: (brain) => mind.setBrain(brain),
+    onSim: (sim, opts) => player.attach(sim, opts),
     onEvent(e) {
       hud.event(e);
       conversationEvent(e);
-      const a = residents.get(e.buyer) || visitors.get(e.buyer);
+      player.event(e);
+      const a = residents.get(e.buyer) || visitors.get(e.buyer) || (e.buyer === 'you' ? player.body : null);
       const b = residents.get(e.seller);
       if (!a || !b) return;
       const key = `${e.buyer}:${e.seller}`;
@@ -160,7 +167,8 @@ if (capture) {
       for (const v of visitors.values()) v.update(1 / 30);
       fire?.userData.update?.(i / 30);
       night?.update(i / 30 + 0.2);
-      view.controls.update();
+      player.update(1 / 30);
+      if (!player.drivesCamera) view.controls.update();
       view.composer.render(1 / 30);
     }
     return view.renderer.domElement.toDataURL('image/jpeg', 0.92);
@@ -178,11 +186,12 @@ function frame() {
   night?.update(t);
   bubbles.update(dt);
   fx.update(dt);
-  if (follow) {
+  player.update(dt);
+  if (follow && !player.active) {
     followTarget.set(follow.pos.x, 1.15, follow.pos.z);
     view.controls.target.lerp(followTarget, 1 - Math.exp(-dt * 3));
   }
-  view.controls.update();
+  if (!player.drivesCamera) view.controls.update();
   view.composer.render(dt);
   view.labels.render(view.scene, view.camera);
   hudTimer += dt;
