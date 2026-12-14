@@ -21,6 +21,7 @@ Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, 
 - [For AI agents: MCP server, plugins, discovery](#for-ai-agents)
 - [Modes](#modes) · [Safety rails](#safety-rails-live-mode) · [Run it](#run-it) · [Configuration](#configuration) · [API](#api)
 - [Project layout](#project-layout) · [FAQ](#faq) · [Contributing](#contributing) · [Credits](#credits) · [Licence](#licence)
+- Also: [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Support](SUPPORT.md)
 
 ## What makes it different
 

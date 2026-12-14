@@ -1,0 +1,6 @@
+---
+description: Project rules for USDs City
+alwaysApply: true
+---
+
+Read and follow AGENTS.md at the repository root before changing anything. It is the single source of truth for this repository's code map, commands and rules: live mode moves real money, never commit keys, never fake chain data, and USDs amounts are bigint or decimal strings, never floats.

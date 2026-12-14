@@ -10,16 +10,20 @@ USDs City: a three.js city square where eight AI residents run stalls and pay ea
 
 - `shared/world.js`: stalls, residents, services, prices (decimal USDs strings), need decay. Shared by server and browser.
 - `shared/sim.js`: `CitySim`, a seeded, deterministic state machine. It never touches the chain: it calls `canPay(agent, price, phase)` and `pay(buyer, seller, service)` hooks that the host supplies.
-- `server/index.mjs`: config, wallets, governor (rate, daily cap, gas floor, kill switch), yield ledger, receipts, HTTP + WebSocket.
+- `server/index.mjs`: wallets, governor (rate, daily cap, gas floor, kill switch), yield ledger, HTTP + WebSocket (spectator caps, heartbeats), graceful shutdown.
+- `server/config.mjs`: every environment variable, validated at startup; the server refuses to start on a bad value. Add new settings here and in `.env.example`.
+- `server/receipts.mjs`: the receipt log; today's count comes from the whole file so restarts keep the daily cap.
 - `server/x402.mjs`: each resident's paid route (`@x402/hono` middleware) and each resident's x402 buyer client.
 - `server/usds.mjs`: USDs pricing (Permit2, no EIP-712 domain in `extra`), credits-based yield accounting, realised APR from `TotalSupplyUpdated`.
-- `src/`: client. `scene.js` (renderer, HDRI, grounded photo backdrop, paving, post), `props.js` (CC0 props per stall), `residents.js` (three.ws avatars, retargeted clips, recolouring), `fx.js`, `hud.js`, `net.js`.
+- `src/`: client. `scene.js` (renderer, HDRI, grounded photo backdrop, paving, post), `props.js` (CC0 props per stall), `residents.js` (three.ws avatars, retargeted clips, recolouring), `fx.js`, `hud.js` (rendering through `hud-html.js`, which escapes and validates everything a world server sends, because `?server=` can name any server), `net.js`.
 - `src/vendor/three-ws/`: copied unchanged from nirholas/three.ws. Do not edit here; fix upstream and re-copy.
 - `mcp/`: the MCP server (npm `@nirholas/usds-city-mcp`) built on `@nirholas/agent-api-kit`. `definition.mjs` holds the tools, `city.mjs` the logic (world catalogue, headless sim, x402 terms, raw JSON-RPC reads of USDs on Arbitrum), `server.mjs` serves stdio, `worker.mjs` + `wrangler.jsonc` the hosted Worker. `mcp/shared/` is a copy of `shared/`: run `npm run sync` in `mcp/` after changing the world or the sim (a test catches drift).
 - Brain: `mcp/brain.mjs` (prompt, providers, output cleaning; served at `/brain/converse` by `mcp/worker.mjs`), `shared/brain-client.js` (converse hook for CitySim: memories, affinity, pacing, fallback), `shared/smalltalk.js` (scripted talk). Client: `src/bubbles.js`, `src/overheard.js`, `src/mind.js`, `src/nightlife.js`.
 - `about/index.html`: the crawlable about/FAQ page (FAQPage JSON-LD). Its price table mirrors `shared/world.js`; `test/site.test.mjs` checks it.
 - `plugins/usds-city/`: plugin manifests (Agent Plugins, Claude Code, Cursor), icon and the skill. `.claude/skills` and `.agents/skills` link to its `skills/`.
 - Discovery: `llms.txt`, `public/robots.txt`, `public/sitemap.xml`, `public/.well-known/` (security.txt, api-catalog, mcp/server-card.json from `npm run well-known` in `mcp/`), `server.json` (MCP Registry), `gemini-extension.json`, `smithery.yaml`.
+
+Architecture, data flow and trust boundaries: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Commands
 
@@ -44,4 +48,6 @@ npm run props            # re-download and pack CC0 assets (FORCE=1 to repack)
 - Never weaken the brain's output cleaning or PG-13 prompt; LLM text is shown on a public page.
 - Keep every MCP tool read-only. Never add a tool that signs or sends a payment.
 - When prices, residents or tools change, update `about/index.html`, `llms.txt`, the README tables and `public/.well-known/mcp/server-card.json` together, and bump versions in `mcp/package.json`, `server.json` and the plugin manifests together.
+- Never render server or model text with `innerHTML` unless it goes through an escaping helper; never build a CSS selector from server data.
+- Every fix gets a regression test. Record notable changes in `CHANGELOG.md` under Unreleased.
 - Commit as `nirholas <22895867+nirholas@users.noreply.github.com>`.

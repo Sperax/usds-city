@@ -1,0 +1,21 @@
+name: Idea or feature request
+description: A new resident, stall, tool, integration or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What it is and who it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem it solves, or what it makes possible.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options: [3D client (browser), Simulation, World server, MCP server or Worker, Docs or discovery, Something new]
