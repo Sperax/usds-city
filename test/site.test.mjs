@@ -61,3 +61,9 @@ test('README badges only claim what exists', () => {
   const readme = read('README.md');
   assert.doesNotMatch(readme, /badge\/MCP%20Registry/);
 });
+
+test('the hidden attribute beats any display a class sets', () => {
+  // Regression: `.stats .wide { display: flex }` kept the "Facilitator gas" row
+  // visible in offline and sim mode although the HUD set it hidden.
+  assert.match(read('src/style.css'), /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+});

@@ -1,3 +1,6 @@
+/* The hidden attribute always wins over a display set by a class. */
+[hidden] { display: none !important; }
+
 :root {
   --ink: #f3efe8;
   --ink-2: rgba(243, 239, 232, 0.66);
@@ -130,6 +133,9 @@ button { font: inherit; color: inherit; }
 .reconnecting .mode::after { content: ' · reconnecting'; }
 
 @media (max-width: 900px) {
+  /* Full credits live on the about page; one short line here keeps clear of the panels. */
+  .credits-more { display: none; }
+  .feed-head span { display: none; }
   .roster-panel { top: auto; bottom: 34px; right: 8px; left: auto; width: 46vw; max-height: 34vh; }
   .feed { width: calc(54vw - 24px); left: 8px; }
   .brand { left: 8px; top: 8px; width: calc(100vw - 16px); }
