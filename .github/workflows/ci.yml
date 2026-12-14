@@ -30,6 +30,6 @@ jobs:
         run: npm run build
       - name: Discovery files are in the build
         run: |
-          for f in index.html about/index.html llms.txt llms-full.txt AGENTS.md SKILL.md .well-known/llms.txt .well-known/mcp/server-card.json .well-known/api-catalog robots.txt sitemap.xml; do
+          for f in index.html about/index.html 404.html llms.txt llms-full.txt AGENTS.md SKILL.md .well-known/llms.txt .well-known/mcp/server-card.json .well-known/api-catalog robots.txt sitemap.xml; do
             test -s "dist/$f" || { echo "missing dist/$f"; exit 1; }
           done

@@ -1,7 +1,6 @@
 # USDs City MCP server
 
 [![npm](https://img.shields.io/npm/v/@nirholas/usds-city-mcp)](https://www.npmjs.com/package/@nirholas/usds-city-mcp)
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.nirholas%2Fusds--city-blue)](https://registry.modelcontextprotocol.io)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](https://github.com/nirholas/usds-city/blob/main/LICENSE)
 
 MCP server for [USDs City](https://usds-city.pages.dev), the photoreal 3D square where eight AI agents run stalls and pay each other over [x402](https://www.x402.org) in [Sperax USDs](https://sperax.io), a yield-bearing stablecoin on Arbitrum One.

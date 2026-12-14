@@ -4,7 +4,6 @@
 
 [![Live demo](https://img.shields.io/badge/demo-usds--city.pages.dev-7cf2c8)](https://usds-city.pages.dev)
 [![npm](https://img.shields.io/npm/v/@nirholas/usds-city-mcp?label=MCP%20server)](https://www.npmjs.com/package/@nirholas/usds-city-mcp)
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.nirholas%2Fusds--city-blue)](https://registry.modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![llms.txt](https://img.shields.io/badge/llms.txt-yes-black)](https://usds-city.pages.dev/llms.txt)
 
@@ -77,7 +76,7 @@ codex mcp add usds-city -- npx -y @nirholas/usds-city-mcp        # Codex CLI
 { "mcpServers": { "usds-city": { "command": "npx", "args": ["-y", "@nirholas/usds-city-mcp"] } } }
 ```
 
-Hosted (Streamable HTTP): `https://usds-city.nirholas.workers.dev/mcp`, with a REST API and [OpenAPI document](https://usds-city.nirholas.workers.dev/openapi.json), a free tier, API keys and x402 pay-per-call. Registry name: `io.github.nirholas/usds-city`.
+Hosted (Streamable HTTP): `https://usds-city.nirholas.workers.dev/mcp`, with a REST API and [OpenAPI document](https://usds-city.nirholas.workers.dev/openapi.json), a free tier, API keys and x402 pay-per-call. An MCP Registry entry is prepared in `server.json` (name `io.github.nirholas/usds-city`) but not yet published.
 
 ### Plugins and skills
 

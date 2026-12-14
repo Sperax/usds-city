@@ -38,3 +38,26 @@ test('JSON manifests parse and versions agree', () => {
   assert.ok(server.description.length <= 100, 'MCP Registry description is at most 100 characters');
   for (const f of ['.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json', '.agents/plugins/marketplace.json', 'plugins/usds-city/mcp.json', '.mcp.json', '.vscode/mcp.json', 'public/site.webmanifest', 'public/.well-known/api-catalog', 'public/.well-known/mcp/server-card.json']) JSON.parse(read(f));
 });
+
+test('each page has exactly one h1, a title and a description', () => {
+  for (const page of ['index.html', 'about/index.html', 'public/404.html']) {
+    const html = read(page);
+    assert.equal((html.match(/<h1[\s>]/g) || []).length, 1, `${page}: one h1`);
+    assert.match(html, /<title>[^<]{10,}<\/title>/, `${page}: title`);
+    if (page !== 'public/404.html') assert.match(html, /<meta name="description" content="[^"]{50,}"/, `${page}: description`);
+  }
+});
+
+test('the 404 page is not indexed and leads back to the square', () => {
+  // Without a 404.html, Cloudflare Pages answers every unknown path with the
+  // home page and a 200, which search engines index as duplicate pages.
+  const html = read('public/404.html');
+  assert.match(html, /<meta name="robots" content="noindex"/);
+  assert.match(html, /href="\/"/);
+});
+
+test('README badges only claim what exists', () => {
+  // Regression: an "MCP Registry" badge was shown before the server was listed there.
+  const readme = read('README.md');
+  assert.doesNotMatch(readme, /badge\/MCP%20Registry/);
+});
