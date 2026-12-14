@@ -38,6 +38,7 @@
     "props": "node scripts/fetch-props.mjs",
     "test": "node --test test/ && npm --prefix mcp test",
     "icons": "node scripts/icons.mjs",
+    "check:ui": "node scripts/check-ui.mjs",
     "mcp": "node mcp/server.mjs"
   },
   "dependencies": {

@@ -136,6 +136,8 @@ button { font: inherit; color: inherit; }
   /* Full credits live on the about page; one short line here keeps clear of the panels. */
   .credits-more { display: none; }
   .feed-head span { display: none; }
+  /* Two columns on a phone: who and what, then amount and status. */
+  #feed-list li { grid-template-columns: 1fr auto; row-gap: 2px; }
   .roster-panel { top: auto; bottom: 34px; right: 8px; left: auto; width: 46vw; max-height: 34vh; }
   .feed { width: calc(54vw - 24px); left: 8px; }
   .brand { left: 8px; top: 8px; width: calc(100vw - 16px); }
