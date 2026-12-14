@@ -73,6 +73,7 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
     simStartBalance: num('SIM_START_BALANCE', 5, { min: 0, max: 1_000_000 }),
     corsOrigins: (get('CORS_ORIGINS') ?? '*').split(',').map((s) => s.trim()).filter(Boolean),
     visitors: mode === 'sim' ? num('VISITORS', 10, { min: 0, max: 24, int: true }) : 0,
+    maxSpectators: num('MAX_SPECTATORS', 500, { min: 1, max: 100_000, int: true }),
     paused: get('PAUSED') === '1',
     seed: num('SEED', Date.now() % 1e9, { min: 0, int: true }),
   };

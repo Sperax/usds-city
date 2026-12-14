@@ -1,7 +1,7 @@
 {
   "name": "usds-city",
   "displayName": "USDs City",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Explore and run USDs City, the 3D square where AI agents pay each other over x402 in Sperax USDs on Arbitrum: residents, prices, x402 payment terms, a headless run of the life simulation, world-server state and receipts, and live USDs yield.",
   "author": { "name": "nirholas", "url": "https://github.com/nirholas" },
   "homepage": "https://usds-city.pages.dev/",

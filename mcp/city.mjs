@@ -271,6 +271,15 @@ export function simulate({ hours = 2, seed = 402, startBalance = '5', payInterva
 
 const TIMEOUT = () => Number(env('USDS_CITY_TIMEOUT_MS') || 10_000);
 
+/**
+ * Hosts a world server may never be: cloud instance-metadata endpoints and the
+ * link-local range they live in. A hostile "world server" could otherwise point
+ * a locally installed MCP server at them and have the JSON handed back.
+ */
+const FORBIDDEN_HOST = /^(169\.254\.\d+\.\d+|\[fe80:[^\]]*\]|\[fd00:ec2::254\]|metadata|metadata\.google\.internal|100\.100\.100\.200)$/i;
+/** Largest world-server reply read, in bytes. /api/state and /api/receipts are a few tens of KB. */
+export const MAX_REPLY_BYTES = 2_000_000;
+
 export function normaliseServer(server) {
 	let u;
 	try {
@@ -279,6 +288,8 @@ export function normaliseServer(server) {
 		throw new UserError(`server must be a URL like https://city.example.com, got "${server}"`);
 	}
 	if (!/^https?:$/.test(u.protocol)) throw new UserError('server must be an http(s) URL');
+	if (u.username || u.password) throw new UserError('server must not contain credentials');
+	if (FORBIDDEN_HOST.test(u.hostname)) throw new UserError(`server ${u.hostname} is a metadata or link-local address, not a world server`);
 	return u.origin;
 }
 
@@ -288,16 +299,23 @@ export function resolveServer(server) {
 	return normaliseServer(s);
 }
 
-async function getJson(url) {
+export async function getJson(url, { fetchImpl = fetch } = {}) {
 	let res;
 	try {
-		res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'usds-city-mcp' }, signal: AbortSignal.timeout(TIMEOUT()) });
+		// Redirects are refused: a world server answers its own /api routes, and a
+		// redirect is how a hostile one would aim this request somewhere else.
+		res = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'usds-city-mcp' }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT()) });
 	} catch (e) {
 		throw new UserError(`Could not reach ${url}: ${e?.message || e}`);
 	}
+	if (res.status >= 300 && res.status < 400) throw new UserError(`${url} redirected (HTTP ${res.status}); world servers must answer directly`);
 	if (!res.ok) throw new UserError(`${url} answered HTTP ${res.status}`);
+	const declared = Number(res.headers.get('content-length'));
+	if (declared > MAX_REPLY_BYTES) throw new UserError(`${url} reply is too large (${declared} bytes)`);
+	const text = await res.text();
+	if (text.length > MAX_REPLY_BYTES) throw new UserError(`${url} reply is too large`);
 	try {
-		return await res.json();
+		return JSON.parse(text);
 	} catch {
 		throw new UserError(`${url} did not return JSON`);
 	}

@@ -4,7 +4,7 @@
   "serverInfo": {
     "name": "usds-city",
     "title": "USDs City",
-    "version": "1.1.1"
+    "version": "1.1.2"
   },
   "description": "MCP server for USDs City, the 3D square where AI agents pay each other over x402 in Sperax USDs on Arbitrum: residents, prices, x402 payment terms, a headless run of the life simulation, world-server reads and live USDs yield. Local over stdio (npx) or hosted with REST, OpenAPI and x402.",
   "websiteUrl": "https://usds-city.pages.dev",

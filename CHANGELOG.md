@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to USDs City (the site and world server) and to the MCP server
+`@nirholas/usds-city-mcp` (`mcp/`). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and both use [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Security
+- World server: every safety limit (`PAY_MIN_INTERVAL_S`, `MAX_PAYMENTS_PER_DAY`, `MAX_PRICE`, `MIN_FACILITATOR_ETH` and the rest) is validated at startup, and the server refuses to start on a bad value. Before this, a value that did not parse switched the daily cap or rate limit off silently in live mode.
+- Site: escaped everything the HUD shows from a world server, and only well-formed transaction hashes and addresses become Arbiscan links. A link using `?server=` could previously inject markup.
+- MCP 1.1.2: world-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB.
+
+### Fixed
+- World server: today's payment count is rebuilt from the whole receipt log after a restart, so restarting no longer resets the daily cap. A corrupt receipt line is skipped instead of stopping startup. Simulated visitor purchases no longer count toward the residents' cap.
+
+## MCP server [1.1.1] - 2026-12-13
+### Fixed
+- Brain: whole-word content filter, Workers AI timeout; a visitor slot's new occupant starts with no memories; a departing visitor's speech bubbles leave with them; reduced-motion support in the nightlife and conversation panels.
+
+## MCP server [1.1.0] - 2026-12-13
+### Added
+- `overhear_conversation` tool: two residents talk, written by a free LLM with scripted fallback.
+- Residents' brain at `/brain/converse` on the hosted Worker. Visitors who walk in and shop. Speech bubbles, the Overheard log and the mind panel on the site.
+
+## [0.1.0] - 2026-12-13
+### Added
+- First public release under Apache-2.0: the three.js square, the world server with real x402 payments in USDs (live mode not yet exercised on mainnet), the labelled offline simulation, the MCP server 1.0.0 (stdio and hosted Worker), plugins for Claude Code, Cursor and Gemini, the about page, and agent-discovery files.
+
+[Unreleased]: https://github.com/nirholas/usds-city/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/nirholas/usds-city/releases/tag/v0.1.0

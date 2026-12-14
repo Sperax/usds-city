@@ -161,12 +161,14 @@ function record(r) {
 
 let inFlight = false;
 let lastPayAt = 0;
+let shuttingDown = false;
 
 function governor() {
   if (dayKey() !== paymentsDay) {
     paymentsDay = dayKey();
     paymentsToday = 0;
   }
+  if (shuttingDown) return 'server is shutting down';
   if (cfg.paused || existsSync(PAUSE_FILE)) return 'payments paused';
   if (paymentsToday >= MAX_PAYMENTS_PER_DAY) return 'daily payment cap reached';
   if (MODE === 'live' && chainInfo.facilitatorEth !== null && chainInfo.facilitatorEth < MIN_FACILITATOR_ETH) return 'facilitator low on gas';
@@ -321,25 +323,77 @@ if (MODE === 'live') {
 }
 
 const server = serve({ fetch: app.fetch, port: PORT }, () => log(`USDs City (${MODE}) on :${PORT}`));
-const wss = new WebSocketServer({ server, path: '/ws' });
+// Spectators only listen: tiny inbound frames, a cap on connections, and a slow
+// reader is dropped rather than buffered without limit.
+const WS_MAX_BUFFERED = 2 * 1024 * 1024;
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 
 function broadcast(msg) {
   const data = JSON.stringify(msg);
-  for (const ws of wss.clients) if (ws.readyState === 1) ws.send(data);
+  for (const ws of wss.clients) {
+    if (ws.readyState !== 1) continue;
+    if (ws.bufferedAmount > WS_MAX_BUFFERED) ws.terminate();
+    else ws.send(data);
+  }
 }
 
 wss.on('connection', (ws) => {
+  if (shuttingDown || wss.clients.size > cfg.maxSpectators) {
+    ws.close(1013, shuttingDown ? 'shutting down' : 'too many spectators, try again soon');
+    return;
+  }
+  ws.alive = true;
+  ws.on('pong', () => (ws.alive = true));
+  ws.on('error', () => ws.terminate());
   ws.send(JSON.stringify({ type: 'hello', state: publicState(), snap: sim.snapshot() }));
 });
 
+// Drop connections that stopped answering pings.
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) {
+      ws.terminate();
+      continue;
+    }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 30_000);
+
 // Fixed-step simulation, 10 Hz; snapshots to spectators at 5 Hz, events as they happen.
 let frame = 0;
-setInterval(() => {
+const ticker = setInterval(() => {
   sim.tick(0.1);
   for (const e of sim.drainEvents()) broadcast({ type: 'event', event: e });
   if (++frame % 2 === 0) broadcast({ type: 'snap', snap: sim.snapshot() });
   if (frame % 50 === 0) broadcast({ type: 'state', state: publicState() });
 }, 100);
+
+/**
+ * Stop taking payments, let one that is settling finish (it may already be on
+ * chain), save the yield ledger, then close. A second signal exits at once.
+ */
+async function shutdown(signal) {
+  if (shuttingDown) process.exit(1);
+  shuttingDown = true;
+  log(`${signal}: no new payments; ${inFlight ? 'waiting for the payment in flight' : 'nothing in flight'}`);
+  const deadline = Date.now() + 100_000;
+  while (inFlight && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
+  if (inFlight) log('gave up waiting for the payment in flight; check receipts against the chain');
+  clearInterval(ticker);
+  clearInterval(heartbeat);
+  try {
+    if (MODE === 'live') saveYield();
+  } catch (e) {
+    log('could not save yield.json:', e.message);
+  }
+  for (const ws of wss.clients) ws.close(1001, 'server restarting');
+  wss.close();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 await refreshApr();
 setInterval(refreshApr, 30 * 60_000);
