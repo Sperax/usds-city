@@ -77,7 +77,12 @@ function conversationEvent(e) {
 }
 // ── end conversations and nightlife ──
 // ── Play mode: walk the square as your own three.ws avatar and give people orders ──
-const player = new Player({ view, person, people: () => [...residents.values(), ...visitors.values()], select, nameOf });
+// Photo mode: draw one frame and read it back in the same task (no preserveDrawingBuffer needed).
+const snapshot = () => {
+  view.composer.render(1 / 60);
+  return view.renderer.domElement.toDataURL('image/jpeg', 0.92);
+};
+const player = new Player({ view, person, people: () => [...residents.values(), ...visitors.values()], select, nameOf, snapshot });
 // ── end play mode ──
 hud.onSelect = select;
 view.renderer.domElement.addEventListener('dblclick', () => select(null));
