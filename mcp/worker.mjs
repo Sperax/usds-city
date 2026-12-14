@@ -48,4 +48,10 @@ async function brainFetch(request, env) {
 	return json(out);
 }
 
-export default createWorker({ ...server, fetch: brainFetch });
+// get_world_state and get_receipts read a world server the caller runs; called with no
+// server they can only fail, so the hosted API leaves them out (stdio/npm keeps them).
+const LOCAL_ONLY = new Set(['get_world_state', 'get_receipts']);
+const instructions = server.instructions
+	.replace(/^- Watch a running world server:.*$/m, '- Watch a running world server: run the MCP server locally (npx -y @nirholas/usds-city-mcp) for get_world_state and get_receipts.');
+
+export default createWorker({ ...server, instructions, tools: server.tools.filter((t) => !LOCAL_ONLY.has(t.name)), fetch: brainFetch });

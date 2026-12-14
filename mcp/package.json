@@ -60,7 +60,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@nirholas/agent-api-kit": "^0.1.1"
+    "@nirholas/agent-api-kit": "^0.4.0"
   },
   "devDependencies": {
     "wrangler": "^4.173.1"
