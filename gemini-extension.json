@@ -1,6 +1,6 @@
 {
   "name": "usds-city",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "USDs City: AI agents paying each other over x402 in Sperax USDs on Arbitrum. Residents, prices, x402 terms, a headless simulation, world-server reads and live USDs yield. No API key.",
   "contextFileName": "plugins/usds-city/skills/usds-city/SKILL.md",
   "mcpServers": {

@@ -6,9 +6,13 @@ and both use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-14 (MCP server 1.1.2)
+## [0.2.0] - 2026-12-15 (MCP server 1.2.0)
 
 ### Added
+- Talk to residents: select anyone and type in the Talk box in the mind panel. They answer in character through the hosted brain (`POST /brain/reply`), remember the chat, and their feelings toward you show under People. What you type is quoted speech, never instructions, and blocked words never reach a model.
+- Share a conversation: every Overheard entry has a Share button that makes a 1200×630 card and a `?talk=` link carrying the conversation (nothing stored); the link opens with it pinned.
+- Voices: Web Speech reads lines aloud with a voice per person. Off by default, toggled in the Overheard header.
+- MCP 1.2.0: new read-only tool `ask_resident`.
 - Player mode: walk the square as your own three.ws avatar (third person, first person or free camera), buy from the stalls with a simulated wallet, and give residents and visitors orders by clicking or typing ("Mara, follow me").
 - `scripts/check-ui.mjs` (`npm run check:ui`): drives the built site like a new visitor on desktop and phone and saves screenshots.
 - World server `/openapi.json` (OpenAPI 3.1); in live mode it lists each resident's paid x402 route with `x-payment-info`.
@@ -19,7 +23,7 @@ and both use [Semantic Versioning](https://semver.org/).
 ### Security
 - World server: every safety limit (`PAY_MIN_INTERVAL_S`, `MAX_PAYMENTS_PER_DAY`, `MAX_PRICE`, `MIN_FACILITATOR_ETH` and the rest) is validated at startup, and the server refuses to start on a bad value. Before this, a value that did not parse switched the daily cap or rate limit off silently in live mode.
 - Site: escaped everything the HUD shows from a world server, and only well-formed transaction hashes and addresses become Arbiscan links. A link using `?server=` could previously inject markup.
-- MCP 1.1.2: `get_world_state` names the server's currency and network (a testnet server is no longer described as holding USDs). World-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB.
+- MCP 1.2.0: `get_world_state` names the server's currency and network (a testnet server is no longer described as holding USDs). World-server reads refuse redirects, metadata and link-local hosts, URLs with credentials, and replies over 2 MB.
 
 ### Fixed
 - Simulation: two stall owners queueing at each other's stalls no longer wait for each other forever; a conversation reply meant for a visitor slot's previous occupant is dropped.

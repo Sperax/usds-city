@@ -6,7 +6,8 @@
 
 import { createWorker } from '@nirholas/agent-api-kit';
 import server from './definition.mjs';
-import { converse, parseRequest, providerOrder } from './brain.mjs';
+import { converse, isBlocked, parseReplyRequest, parseRequest, providerOrder, reply } from './brain.mjs';
+import { smallreply } from './shared/smalltalk.js';
 
 const CORS = {
 	'access-control-allow-origin': '*',
@@ -22,11 +23,12 @@ async function brainFetch(request, env) {
 		return json({
 			name: 'USDs City brain',
 			converse: 'POST /brain/converse {a, b, time, place, affinity, nearby, recent, stalls}',
+			reply: 'POST /brain/reply {to, said, from, history, time, place, stalls, affinity}',
 			providers: providerOrder(env).filter((p) => p === 'workers-ai' ? !!env.AI : p === 'pollinations' || env[`${p.toUpperCase()}_API_KEY`]),
 			limit: 'per IP, see BRAIN_LIMITER',
 		});
 	}
-	if (pathname !== '/brain/converse') return null;
+	if (pathname !== '/brain/converse' && pathname !== '/brain/reply') return null;
 	if (request.method !== 'POST') return json({ error: 'POST JSON here' }, 405, { allow: 'POST, OPTIONS' });
 	const ip = request.headers.get('cf-connecting-ip') || 'unknown';
 	if (env.BRAIN_LIMITER) {
@@ -41,6 +43,17 @@ async function brainFetch(request, env) {
 	} catch {
 		return json({ error: 'Body must be JSON' }, 400);
 	}
+
+	if (pathname === '/brain/reply') {
+		const req = parseReplyRequest(body);
+		if (!req) return json({ error: 'Need to (with id and name) and said' }, 400);
+		// What the visitor typed is held to the same list as what residents say; it never reaches a model.
+		if (isBlocked(req.said)) return json({ ...smallreply(req, Math.random, { blocked: true }), filtered: true });
+		const out = await reply(env, req);
+		if (out.error) return json({ error: out.error }, 503);
+		return json(out);
+	}
+
 	const req = parseRequest(body);
 	if (!req) return json({ error: 'Need a and b, each with id and name, and different ids' }, 400);
 	const out = await converse(env, req);

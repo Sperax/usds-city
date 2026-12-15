@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
-function client() {
-	const child = spawn(process.execPath, [here('../server.mjs')], { stdio: ['pipe', 'pipe', 'inherit'] });
+function client(env = {}) {
+	const child = spawn(process.execPath, [here('../server.mjs')], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
 	let buf = '';
 	const waiting = new Map();
 	child.stdout.on('data', (d) => {
@@ -43,7 +43,7 @@ test('stdio MCP: handshake, tools, resources, prompts', async (t) => {
 	assert.ok(init.result.instructions.includes('x402'));
 
 	const { result: { tools } } = await c.call('tools/list', {});
-	assert.deepEqual(tools.map((t) => t.name).sort(), ['get_payment_terms', 'get_receipts', 'get_resident', 'get_usds_apr', 'get_usds_balance', 'get_world_state', 'list_residents', 'list_services', 'overhear_conversation', 'simulate_city']);
+	assert.deepEqual(tools.map((t) => t.name).sort(), ['get_payment_terms', 'get_receipts', 'get_resident', 'get_usds_apr', 'get_usds_balance', 'get_world_state', 'list_residents', 'list_services', 'overhear_conversation', 'simulate_city', 'ask_resident'].sort());
 	for (const t of tools) assert.ok(t.annotations?.readOnlyHint, `${t.name} is read-only`);
 
 	const res = await c.call('tools/call', { name: 'list_residents', arguments: {} });
@@ -93,4 +93,25 @@ test('stdio MCP: handshake, tools, resources, prompts', async (t) => {
 	assert.deepEqual(prompts.map((p) => p.name), ['tour-usds-city', 'buy-from-resident']);
 	const p = await c.call('prompts/get', { name: 'buy-from-resident', arguments: { resident: 'kofi' } });
 	assert.match(p.result.messages[0].content.text, /kofi/);
+});
+
+test('ask_resident answers in character, scripted when the brain is unreachable', async (t) => {
+	// Port 9 (discard) refuses connections, so the tool falls back without touching the network.
+	const c = client({ USDS_CITY_BRAIN_URL: 'http://127.0.0.1:9/brain' });
+	t.after(() => c.close());
+	await c.call('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+	const hi = await c.call('tools/call', { name: 'ask_resident', arguments: { resident: 'chess', message: 'Hello! How much is a game?' } });
+	const d = hi.result.structuredContent;
+	assert.equal(d.resident, 'kofi');
+	assert.equal(d.source, 'scripted');
+	assert.ok(d.reply.length > 3);
+	assert.equal(d.simulated, true);
+	assert.match(hi.result.content[0].text, /^Kofi \(Chess hustler\): /);
+
+	const rude = await c.call('tools/call', { name: 'ask_resident', arguments: { resident: 'mara', message: 'you slut' } });
+	assert.equal(rude.result.structuredContent.filtered, true);
+	assert.ok(!rude.result.content[0].text.includes('slut'));
+
+	const nobody = await c.call('tools/call', { name: 'ask_resident', arguments: { resident: 'astronaut', message: 'hi' } });
+	assert.equal(nobody.result.isError, true);
 });

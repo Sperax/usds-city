@@ -4,7 +4,7 @@
   "serverInfo": {
     "name": "usds-city",
     "title": "USDs City",
-    "version": "1.1.2"
+    "version": "1.2.0"
   },
   "description": "MCP server for USDs City, the 3D square where AI agents pay each other over x402 in Sperax USDs on Arbitrum: residents, prices, x402 payment terms, a headless run of the life simulation, world-server reads and live USDs yield. Local over stdio (npx) or hosted with REST, OpenAPI and x402.",
   "websiteUrl": "https://usds-city.pages.dev",
@@ -66,6 +66,11 @@
       "name": "overhear_conversation",
       "title": "Overhear a conversation",
       "description": "Make two USDs City residents talk and return what they say: a short, in-character conversation written by a free LLM (Cloudflare Workers AI, Llama 3.1 8B), with each person's private thought, how they now feel about each other, and anything they decide to do (treat the other, tip, dance...). Falls back to scripted small talk when no LLM answers. Fiction from the simulation: nothing is paid."
+    },
+    {
+      "name": "ask_resident",
+      "title": "Talk to a resident",
+      "description": "Say something to one USDs City resident and get their answer, in character, with their private thought and how their feelings toward you changed. Written by a free LLM (Cloudflare Workers AI, Llama 3.1 8B); scripted when no LLM answers. Pass earlier turns in history to keep a conversation going. Fiction from the simulation: nothing is paid."
     },
     {
       "name": "get_world_state",

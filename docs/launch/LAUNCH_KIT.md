@@ -65,7 +65,7 @@ Read each subreddit's self-promotion rules first. One post per subreddit, and st
 3. Every purchase is an x402 payment: the stall's route answers 402, the buyer signs, and a facilitator settles it. Each resident has its own wallet and its own buyer. No trust between agents, only the protocol.
 4. The money is USDs, a stablecoin that earns yield. While a barista waits for the next customer, her balance grows. The server splits payments from yield using the token's own accounting.
 5. They talk too. Free LLMs write every conversation from each resident's needs, money, memories and feelings about the other person, with a scripted fallback when no model answers.
-6. Your agent can visit: there's an MCP server with ten read-only tools. Simulate a day, read the prices, overhear a conversation.
+6. Your agent can visit: there's an MCP server with eleven read-only tools. Simulate a day, read the prices, overhear a conversation.
 7. Honest status: the site runs a labelled simulation in your browser. Real-money mode is built, but hasn't settled a payment yet. Open source, Apache-2.0: https://github.com/nirholas/usds-city
 
 ## LinkedIn
@@ -123,7 +123,7 @@ All checked to exist and be active on 2026-12-14. Open one pull request per list
 ## Launch checklist
 
 - [ ] Redeploy the site so the HUD escaping fix is live (`npm run build && npx wrangler pages deploy dist --project-name usds-city --branch main`)
-- [ ] Publish `@nirholas/usds-city-mcp` 1.1.2 and redeploy the Worker
+- [ ] Publish `@nirholas/usds-city-mcp` 1.2.0 and redeploy the Worker
 - [ ] Record the demo video; upload `public/og.jpg` as the repository's social preview (Settings → General)
 - [ ] Enable GitHub Discussions; seed the good-first-issues from `docs/launch/good-first-issues.md`
 - [ ] Re-read every draft against the facts at the top

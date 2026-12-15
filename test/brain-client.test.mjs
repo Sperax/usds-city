@@ -109,3 +109,90 @@ test('the request timeout also covers reading the body', { timeout: 3000 }, asyn
 	const c = await brain.converse(mara, theo);
 	assert.equal(c.source, 'scripted');
 });
+
+// ── Talking to a resident ──
+
+const answering = (answer, log = []) => async (url, init) => {
+	log.push({ url, body: JSON.parse(init.body) });
+	if (url.endsWith('/reply')) return { ok: true, status: 200, json: async () => answer };
+	return { ok: true, status: 200, json: async () => ({ topic: 't', lines: [{ speaker: 'mara', text: 'x', emote: 'talk' }, { speaker: 'theo', text: 'y', emote: 'talk' }], source: 'workers-ai:test' }) };
+};
+
+test('reply: the resident answers, remembers the chat and how they feel about you', async () => {
+	const log = [];
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch: answering({ text: 'Espresso fixes that.', emote: 'point', thought: 'Looks tired.', affinity: 3, source: 'workers-ai:test' }, log), minGapMs: 0 });
+	const r = await brain.reply({ ...mara }, '  I am so   tired ', { from: 'Sam', hour: 22.5 });
+	assert.equal(r.text, 'Espresso fixes that.');
+	assert.equal(r.affinity, 3);
+	assert.equal(log[0].url, 'https://brain.test/brain/reply');
+	assert.equal(log[0].body.said, 'I am so tired');
+	assert.equal(log[0].body.time, '22:30');
+	assert.equal(log[0].body.to.name, 'Mara');
+	assert.deepEqual(brain.chatOf('mara'), [{ who: 'you', text: 'I am so tired' }, { who: 'them', text: 'Espresso fixes that.' }]);
+	assert.equal(brain.thoughtOf('mara'), 'Looks tired.');
+	assert.deepEqual(brain.relationshipsOf('mara'), [{ with: 'you', affinity: 3 }]);
+	// The second turn carries the first as history.
+	await brain.reply({ ...mara }, 'Make it a double');
+	assert.equal(log[1].body.history.length, 2);
+	// Nothing the visitor typed goes into the memories other prompts read.
+	assert.ok(brain.memoriesOf('mara').every((m) => !m.includes('tired') || m.includes('Espresso')));
+});
+
+test('reply: scripted when the brain is down, and the background chatter yields to it', async () => {
+	const log = [];
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch: answering(null, log), minGapMs: 0 });
+	const r = await brain.reply({ ...mara }, 'hello!', {});
+	assert.equal(r.source, 'scripted');
+	assert.ok(r.text.length > 3);
+	// Right after someone talks to a resident, conversations stay scripted so replies get the budget.
+	const c = await brain.converse({ ...mara }, { ...theo }, {});
+	assert.equal(c.source, 'scripted');
+	assert.ok(log.every((l) => l.url.endsWith('/reply')));
+});
+
+test('reply: a filtered message is never stored or repeated', async () => {
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch: answering({ text: 'Let us keep it friendly, yeah?', emote: 'facepalm', thought: 'Rude.', affinity: -3, source: 'scripted', filtered: true }), minGapMs: 0 });
+	const r = await brain.reply({ ...mara }, 'something awful', {});
+	assert.equal(r.filtered, true);
+	assert.deepEqual(brain.chatOf('mara')[0], { who: 'you', text: '(something rude)' });
+});
+
+test('reply: a new person in a visitor slot, or a new token, starts a new chat', async () => {
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch: answering({ text: 'Hi!', emote: 'wave', thought: '', affinity: 2, source: 'workers-ai:test' }), minGapMs: 0 });
+	const v = { id: 'v1', gen: 1, def: { name: 'Ada', role: 'tourist', visitor: true } };
+	await brain.reply(v, 'hi');
+	assert.equal(brain.chatOf('v1').length, 2);
+	v.gen = 2;
+	v.def = { name: 'Bo', visitor: true };
+	assert.deepEqual(brain.chatOf('v1'), []);
+	assert.deepEqual(brain.relationshipsOf('v1'), []);
+	const a = {};
+	await brain.reply({ id: 'sol', name: 'Sol' }, 'hey', { token: a });
+	await brain.reply({ id: 'sol', name: 'Sol' }, 'again', { token: a });
+	assert.equal(brain.chatOf('sol').length, 4);
+	await brain.reply({ id: 'sol', name: 'Sol' }, 'new me', { token: {} });
+	assert.equal(brain.chatOf('sol').length, 2);
+});
+
+test('reply: an answer that arrives after the person left is not remembered', async () => {
+	let release;
+	const fetch = (url) => new Promise((resolve) => (release = () => resolve({ ok: true, status: 200, json: async () => ({ text: 'Bye then.', emote: 'wave', thought: 'Gone.', affinity: 4, source: 'workers-ai:test' }) })));
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch, minGapMs: 0 });
+	const v = { id: 'v2', gen: 1, def: { name: 'Ada', visitor: true } };
+	const p = brain.reply(v, 'hi');
+	v.gen = 2;
+	release();
+	const r = await p;
+	assert.equal(r.text, 'Bye then.');
+	assert.equal(r.delta, 0);
+	assert.deepEqual(brain.chatOf('v2'), []);
+	assert.equal(brain.thoughtOf('v2'), null);
+});
+
+test('reply: empty input never calls the brain', async () => {
+	let called = false;
+	const brain = createBrain({ url: 'https://brain.test/brain', fetch: async () => ((called = true), { ok: false, status: 500 }), minGapMs: 0 });
+	const r = await brain.reply({ id: 'mara', name: 'Mara' }, '   ');
+	assert.equal(called, false);
+	assert.equal(r.source, 'scripted');
+});

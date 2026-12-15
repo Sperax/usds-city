@@ -94,3 +94,59 @@ export function smalltalk(req, rand = Math.random) {
     source: 'scripted',
   };
 }
+
+// ── Scripted answers when someone talks to a resident ───────────
+// Used when no LLM answers /brain/reply, and for anything typed that the brain
+// will not pass to a model. Picks up a few obvious subjects from what was said
+// and answers in the resident's line of work.
+
+const PITCH = {
+  mara: 'Espresso is 0.05 USDs and it will fix whatever that face is about.',
+  theo: 'The croissants came out of the oven an hour ago. Still warm, 0.04.',
+  ines: 'Fruit cup, 0.03, and I am not haggling. Okay, maybe a little.',
+  dario: 'Sit down, ten minutes and that hair will thank you. 0.10.',
+  kofi: 'One game, 0.05. Patience is the board, I am just the pieces.',
+  juno: 'Next set is the good one, trust me. Come dance.',
+  sol: 'Give me a name and 0.02, I will write you a song about it.',
+  lena: 'A bouquet says what you cannot. 0.06, and I will not ask who it is for.',
+};
+
+const ANSWERS = [
+  [/\b(hi|hey|hello|hallo|moin|evening|yo)\b/i, ['Hey yourself! First time on the square?', 'Moin! You picked a good night.', 'Hello! Pull up, it is warmer by the fire.']],
+  [/\b(how are you|how's it going|how is it going|you ok|you good)\b/i, ['Busy, tired, happy. The usual.', 'Better now that someone asked.', 'Can not complain. Well, I can, but I will not.']],
+  [/\b(name|who are you)\b/i, ['{name}. I run the {role} spot, you will see me every night.', 'I am {name}. Everybody here knows me, give it a week.']],
+  [/\b(coffee|espresso|tired|sleep)\b/i, ['Mara makes the strongest espresso in Hamburg. Do not tell her I said so.', 'Coffee is the only thing keeping this square awake.']],
+  [/\b(food|hungry|eat|croissant|bread|fruit)\b/i, ['Theo is still baking, follow your nose.', 'Ines has fruit cups if you want to pretend to be healthy.']],
+  [/\b(music|dance|song|dj|play)\b/i, ['Juno is warming up. When the bass drops, you will know.', 'Sol takes requests if you have a couple of cents.']],
+  [/\b(usds|yield|money|pay|x402|crypto|price|cost)\b/i, ['Everyone here pays in USDs. It earns while it sits in your pocket, which is more than I can say for me.', 'I just run a stall, friend. The money sorts itself out over x402.']],
+  [/\b(invest|buy (some|more)|financial advice|moon)\b/i, ['Advice? I sell things, I do not predict them.', 'Ask Kofi, he quotes proverbs. I just make change.']],
+  [/\b(thanks|thank you|danke|cheers)\b/i, ['Any time.', 'Bitte! Come back tomorrow.', 'Cheers to you too.']],
+  [/\b(bye|good ?night|see you|tsch(ü|u)ss|ciao)\b/i, ['Tschüss! Do not be a stranger.', 'Night! Mind the pigeons.', 'See you around the fire.']],
+  [/\?\s*$/, ['Good question. Ask me again after midnight.', 'Hm. Depends who is asking.', 'You really want to know? Okay: it depends.']],
+];
+
+const DEFLECT = ['Whoa, not that kind of square. Try again, nicely.', 'Let us keep it friendly, yeah?', 'I will pretend I did not hear that.'];
+
+/**
+ * @param {object} req  {to: {id, name, role}, said, history?}
+ * @param {() => number} [rand]
+ * @param {{blocked?: boolean}} [opts]  blocked: what they said will not be repeated or answered
+ */
+export function smallreply(req, rand = Math.random, opts = {}) {
+  const to = req.to || {};
+  const v = { name: to.name || 'me', role: String(to.role || 'stall').toLowerCase() };
+  if (opts.blocked) return { text: pick(rand, DEFLECT), emote: 'facepalm', thought: 'That was out of line.', affinity: -3, source: 'scripted' };
+  const said = String(req.said || '');
+  const hit = ANSWERS.find(([re]) => re.test(said));
+  let text = hit ? fill(pick(rand, hit[1]), v) : null;
+  // Nothing recognised: the resident talks shop.
+  if (!text) text = PITCH[to.id] || fill(pick(rand, ['Busy night on the square. Stay a while.', 'Ha, fair enough. You are new here, right?', 'Honestly? Same.']), v);
+  const friendly = !/\b(stupid|idiot|ugly|shut up|hate)\b/i.test(said);
+  return {
+    text,
+    emote: friendly ? pick(rand, ['talk', 'laugh', 'nod', 'wave', 'point']) : 'shrug',
+    thought: friendly ? 'Nice enough, this one.' : 'Who does this visitor think they are?',
+    affinity: friendly ? 1 : -2,
+    source: 'scripted',
+  };
+}

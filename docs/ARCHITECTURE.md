@@ -68,7 +68,7 @@ flowchart LR
 
 ## The Worker and MCP server (`mcp/`)
 
-- `definition.mjs`: ten read-only tools, resources and prompts, served over stdio (`server.mjs`) and hosted (`worker.mjs`, built on `@nirholas/agent-api-kit`: Streamable HTTP MCP, REST with OpenAPI, a free tier, API keys and x402 pay-per-call).
+- `definition.mjs`: eleven read-only tools, resources and prompts, served over stdio (`server.mjs`) and hosted (`worker.mjs`, built on `@nirholas/agent-api-kit`: Streamable HTTP MCP, REST with OpenAPI, a free tier, API keys and x402 pay-per-call).
 - `city.mjs`: the world catalogue, the headless simulation, x402 terms, raw JSON-RPC reads of USDs on Arbitrum, and world-server reads that refuse redirects and metadata hosts.
 - `brain.mjs`: `/brain/converse`. Builds the prompt, tries free providers in order, forces JSON, and cleans every line before it can be shown.
 

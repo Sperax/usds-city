@@ -36,6 +36,7 @@ Hosted over Streamable HTTP: `https://usds-city.nirholas.workers.dev/mcp`
 | `get_payment_terms` | The exact x402 v2 terms of a resident's route (scheme `exact`, `eip155:42161`, USDs via Permit2) and how to pay them; pass `server` to fill in `payTo` |
 | `simulate_city` | A headless run of the real simulation with simulated money: payments, volume, earnings per resident, best sellers, receipts. Deterministic per seed |
 | `overhear_conversation` | Two residents talk in character: a short conversation written by free LLMs (Workers AI), with their private thoughts, how they feel about each other and what they decide to do; scripted fallback |
+| `ask_resident` | Say something to one resident (by id, name, role or stall) and get their answer in character, with their private thought and how they feel about you now. Pass `history` to keep a conversation going. Free LLM, scripted fallback; messages with slurs never reach a model |
 | `get_world_state` | A running world server's mode, realised APR, governor, resident wallets, balances, yield and receipts |
 | `get_receipts` | Recent payment attempts, with Arbiscan links for live ones |
 | `get_usds_apr` | Realised USDs APR from the token's own rebase events on Arbitrum One |

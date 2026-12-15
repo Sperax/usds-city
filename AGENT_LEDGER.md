@@ -23,11 +23,12 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 
 - UI (13a8181 + this commit): `[hidden]` always wins; compact footer and feed header on phones; receipt rows switch to two columns under 900 px. `scripts/check-ui.mjs` (`npm run check:ui`) reruns the browser checks; Playwright stays optional.
 
-- Release prep (0d0a933): CHANGELOG `[0.2.0] - 2026-12-14 (MCP server 1.1.2)`, package.json/lockfile/CITATION at 0.2.0. Not tagged: the release waits for the npm publish below.
+- Release prep (0d0a933): CHANGELOG `[0.2.0] - 2026-12-15 (MCP server 1.2.0)`, package.json/lockfile/CITATION at 0.2.0. Not tagged: the release waits for the npm publish below.
 - Player mode merged (5c7b097): `src/player.js` from branch `player-mode` (walk the square as a three.ws avatar, typed and clicked orders). It also brought two sim fixes: owners queueing at each other's stalls deadlocked, and a reply meant for a visitor slot's previous occupant was still shown. Its markup escapes names and labels; it only attaches to the offline sim. Documented in README, AGENTS.md, llms.txt (4c488fe).
 - Daily cap (5e3da13): only receipts of the current mode and network count toward today's cap (backlog item 6), with a test.
 - Repo: Discussions enabled; good-first-issues posted as #6–#11 and linked from `docs/launch/good-first-issues.md`.
 - Dependencies: merged Dependabot #3 (`@x402/*` 2.34 and the minor/patch group) and #5 (n8ao 2.1.1). Closed #4 (hono 5): `@x402/hono` 2.34 declares `hono <5`, so it would run the payment middleware outside its supported range. #1/#2 (actions v7) stay open while Actions is billing-locked.
+- Merged branch `talk-share-voices` (another session's, 0701db9): Talk box, shareable `?talk=` cards, voices, MCP `ask_resident`. Reviewed before merging: shared-link fields are clipped and escaped (speaker index forced to 0/1); `/brain/reply` shares the converse route's per-IP limiter, caps input at 200 chars and 6 history turns, never sends blocked words to a model, and filters replies with the same `cleanLine`. MCP version unified at 1.2.0 (1.1.2 was never published); kept main's MCP lockfile (agent-api-kit 0.4.0).
 - GPC: no analytics, ads or trackers anywhere in the site, so nothing to gate (clean under the 2026-12-15 GPC sweep spec).
 
 ## Verified
@@ -55,7 +56,7 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 ## Awaiting owner
 1. **Redeploy the site.** The HUD XSS fix isn't live until then. Needs the Cloudflare token in `~/.config/forklift-simulator/cloudflare.env`:
    `cd <repo> && npm ci && npm run build && set -a && . ~/.config/forklift-simulator/cloudflare.env && set +a && npx wrangler@4 pages deploy dist --project-name usds-city --branch main`
-2. **Publish MCP 1.1.2 and redeploy the Worker** (SSRF hardening, currency in `get_world_state`): `cd mcp && npm publish --access public && npx wrangler deploy`. Needs npm login as nirholas and the Cloudflare token.
+2. **Publish MCP 1.2.0 and redeploy the Worker** (SSRF hardening, currency in `get_world_state`, `ask_resident`, `/brain/reply` for the Talk box): `cd mcp && npm publish --access public && npx wrangler deploy`. Needs npm login as nirholas and the Cloudflare token.
 3. **MCP Registry:** `mcp-publisher login github` (device code), then `mcp-publisher publish` from the repo root.
 4. **First real settlement, on testnet:** run the USDs facilitator with `ENABLE_ARBITRUM_SEPOLIA=true TESTNET_ONLY=true` and a Sepolia-ETH-funded key; `npm run keys`; fund each resident at faucet.circle.com (Arbitrum Sepolia USDC); then `WORLD_MODE=live NETWORK=arbitrum-sepolia FACILITATOR_URL=http://127.0.0.1:3402 npm run server`. Needs test funds only.
 5. **Social preview:** upload `public/og.jpg` in Settings → General (there's no API for it). Discussions and the issues are done.
