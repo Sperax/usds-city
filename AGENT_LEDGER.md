@@ -54,18 +54,18 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 - FUNDING.yml → not added: owner decision (GitHub Sponsors or not).
 
 ## Awaiting owner
-1. **Redeploy the site.** The HUD XSS fix isn't live until then. Needs the Cloudflare token in `~/.config/forklift-simulator/cloudflare.env`:
+1. **Redeploy the site.** The HUD XSS fix, player mode and Talk/Share aren't live until then (the Talk box needs item 2's Worker for LLM replies; it falls back to scripted answers). Needs the Cloudflare token in `~/.config/forklift-simulator/cloudflare.env`:
    `cd <repo> && npm ci && npm run build && set -a && . ~/.config/forklift-simulator/cloudflare.env && set +a && npx wrangler@4 pages deploy dist --project-name usds-city --branch main`
 2. **Publish MCP 1.2.0 and redeploy the Worker** (SSRF hardening, currency in `get_world_state`, `ask_resident`, `/brain/reply` for the Talk box): `cd mcp && npm publish --access public && npx wrangler deploy`. Needs npm login as nirholas and the Cloudflare token.
 3. **MCP Registry:** `mcp-publisher login github` (device code), then `mcp-publisher publish` from the repo root.
 4. **First real settlement, on testnet:** run the USDs facilitator with `ENABLE_ARBITRUM_SEPOLIA=true TESTNET_ONLY=true` and a Sepolia-ETH-funded key; `npm run keys`; fund each resident at faucet.circle.com (Arbitrum Sepolia USDC); then `WORLD_MODE=live NETWORK=arbitrum-sepolia FACILITATOR_URL=http://127.0.0.1:3402 npm run server`. Needs test funds only.
 5. **Social preview:** upload `public/og.jpg` in Settings → General (there's no API for it). Discussions and the issues are done.
 6. **Launch posts and listings:** everything in `docs/launch/LAUNCH_KIT.md` (Show HN, Product Hunt, Reddit, X/Bluesky/Farcaster, awesome-list PRs, Smithery/Glama/PulseMCP/mcp.so).
-7. **Release v0.2.0** once 1 and 2 are done: move CHANGELOG "Unreleased" under `[0.2.0]`, then `git tag v0.2.0 && git push origin v0.2.0 && gh release create v0.2.0 --notes-file <section>`.
+7. **Release v0.2.0** once 1 and 2 are done (CHANGELOG already has the `[0.2.0]` section): `git tag v0.2.0 && git push origin v0.2.0 && gh release create v0.2.0 --title v0.2.0 --notes "$(awk '/^## \[0.2.0\]/{f=1;next} /^## /{f=0} f' CHANGELOG.md)"`.
 8. **The facilitator itself** (`x402.sperax.io`) was down as of 2026-12-13: it runs on Cloud Run and GCP is gone. Live mode needs a reachable facilitator. A Cloudflare Worker port exists in three.ws `cloudflare/x402-facilitator`.
-9. **Branch `player-mode`:** merged into main (5c7b097); the branch can be deleted.
-10. **Auto-mode classifier** blocked `npm publish` from the agent on 2026-12-15, so items 1, 2 and 7 have to be run by the owner (or approved).
-11. **Browser check of n8ao 2.1.1 + player mode:** tests and build pass, but repeated machine restarts killed every SwiftShader run before it finished. Run `npm run build && npx vite preview --port 4173 & npm run check:ui` on a machine with a GPU before redeploying.
+9. **Delete merged branches** (the classifier blocked the agent): `git push origin --delete player-mode talk-share-voices`. Both are merged into main (5c7b097, d4d591f).
+10. **Auto-mode classifier** blocked `npm publish` from the agent on 2026-12-15, so items 1, 2, 3 and 7 have to be run by the owner (or approved). The MCP Registry step needs npm 1.2.0 published first.
+11. **Browser check of n8ao 2.1.1, player mode and Talk/Share:** tests and build pass, but repeated machine restarts killed every SwiftShader run before it finished. Run `npm run build && npx vite preview --port 4173 & npm run check:ui` on a machine with a GPU before redeploying.
 
 ## Backlog
 Ranked by impact/effort.
