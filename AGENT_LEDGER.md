@@ -1,8 +1,8 @@
 # usds-city — agent ledger
-Last run: 2026-12-14 · Status: done for now
+Last run: 2026-12-15 · Status: done; publish/deploys await owner
 
 ## Project
-USDs City is a three.js web app plus a Node world server. AI residents of a photographed Hamburg square run stalls and pay each other over x402 in Sperax USDs on Arbitrum One. A separate MCP server package (`mcp/`, npm `@nirholas/usds-city-mcp`) also runs as a Cloudflare Worker, which hosts the LLM "brain". The site is static on Cloudflare Pages and runs a labelled in-browser simulation. Stack: Node ≥ 22, Vite 8, three 0.187, `@x402/*` 2.33, viem, Hono, ws. Build: `npm ci && (cd mcp && npm ci) && npm test && npm run build`. Run: `npm run dev` + `npm run server:sim`. Live: `WORLD_MODE=live [NETWORK=arbitrum-sepolia] npm run server` with `keys/agents.env` and a USDs x402 facilitator.
+USDs City is a three.js web app plus a Node world server. AI residents of a photographed Hamburg square run stalls and pay each other over x402 in Sperax USDs on Arbitrum One. A separate MCP server package (`mcp/`, npm `@nirholas/usds-city-mcp`) also runs as a Cloudflare Worker, which hosts the LLM "brain". The site is static on Cloudflare Pages and runs a labelled in-browser simulation. Stack: Node ≥ 22, Vite 8, three 0.187, `@x402/*` 2.34, viem, Hono, ws. Build: `npm ci && (cd mcp && npm ci) && npm test && npm run build`. Run: `npm run dev` + `npm run server:sim`. Live: `WORLD_MODE=live [NETWORK=arbitrum-sepolia] npm run server` with `keys/agents.env` and a USDs x402 facilitator.
 
 ## Done
 - Security (5ea5217): server config is validated at startup (`server/config.mjs`). A safety limit that didn't parse (`MAX_PAYMENTS_PER_DAY=720/day`) used to become NaN and silently switch off the daily cap or rate limit in live mode. Unknown `WORLD_MODE` values are rejected, and every problem is listed in one error.
@@ -23,7 +23,15 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 
 - UI (13a8181 + this commit): `[hidden]` always wins; compact footer and feed header on phones; receipt rows switch to two columns under 900 px. `scripts/check-ui.mjs` (`npm run check:ui`) reruns the browser checks; Playwright stays optional.
 
+- Release prep (0d0a933): CHANGELOG `[0.2.0] - 2026-12-14 (MCP server 1.1.2)`, package.json/lockfile/CITATION at 0.2.0. Not tagged: the release waits for the npm publish below.
+- Player mode merged (5c7b097): `src/player.js` from branch `player-mode` (walk the square as a three.ws avatar, typed and clicked orders). It also brought two sim fixes: owners queueing at each other's stalls deadlocked, and a reply meant for a visitor slot's previous occupant was still shown. Its markup escapes names and labels; it only attaches to the offline sim. Documented in README, AGENTS.md, llms.txt (4c488fe).
+- Daily cap (5e3da13): only receipts of the current mode and network count toward today's cap (backlog item 6), with a test.
+- Repo: Discussions enabled; good-first-issues posted as #6–#11 and linked from `docs/launch/good-first-issues.md`.
+- Dependencies: merged Dependabot #3 (`@x402/*` 2.34 and the minor/patch group) and #5 (n8ao 2.1.1). Closed #4 (hono 5): `@x402/hono` 2.34 declares `hono <5`, so it would run the payment middleware outside its supported range. #1/#2 (actions v7) stay open while Actions is billing-locked.
+- GPC: no analytics, ads or trackers anywhere in the site, so nothing to gate (clean under the 2026-12-15 GPC sweep spec).
+
 ## Verified
+- 2026-12-15 with the dependency upgrades: `npm test` 54 root + 13 MCP pass (2 MCP tests skip: they need live Arbitrum RPC); `npm run build` succeeds; no peer-dependency overrides.
 - `npm test`: 52 root tests + 13 MCP tests pass. New suites: `test/server-config.test.mjs`, `test/hud-html.test.mjs`, `test/server.e2e.test.mjs` (boots the real server: hello frame, 1009 on oversize frames, 1013 past the spectator cap, clean SIGTERM, bad config exits 1), `test/usds.test.mjs`, `test/x402-offer.test.mjs`, `test/networks.test.mjs` (including a live-mode wrong-chain refusal against a fake RPC), `mcp/test/world-server.test.mjs`.
 - `npm audit --omit=dev`: 0 vulnerabilities in the root and in `mcp/`.
 - `npm run build` succeeds, and `dist/` contains 404.html and every discovery file.
@@ -43,7 +51,6 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 - Major upgrades of GitHub Actions (v4 → v7) → Actions is billing-locked on this account, so CI can't prove them. Pinned v4 SHAs instead.
 - Telemetry/analytics → not added: owner decision.
 - FUNDING.yml → not added: owner decision (GitHub Sponsors or not).
-- `player-mode` branch → belongs to another session; not touched.
 
 ## Awaiting owner
 1. **Redeploy the site.** The HUD XSS fix isn't live until then. Needs the Cloudflare token in `~/.config/forklift-simulator/cloudflare.env`:
@@ -51,11 +58,13 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 2. **Publish MCP 1.1.2 and redeploy the Worker** (SSRF hardening, currency in `get_world_state`): `cd mcp && npm publish --access public && npx wrangler deploy`. Needs npm login as nirholas and the Cloudflare token.
 3. **MCP Registry:** `mcp-publisher login github` (device code), then `mcp-publisher publish` from the repo root.
 4. **First real settlement, on testnet:** run the USDs facilitator with `ENABLE_ARBITRUM_SEPOLIA=true TESTNET_ONLY=true` and a Sepolia-ETH-funded key; `npm run keys`; fund each resident at faucet.circle.com (Arbitrum Sepolia USDC); then `WORLD_MODE=live NETWORK=arbitrum-sepolia FACILITATOR_URL=http://127.0.0.1:3402 npm run server`. Needs test funds only.
-5. **Repository settings:** enable Discussions; upload `public/og.jpg` as the social preview (Settings → General; there's no API for it); paste the issues from `docs/launch/good-first-issues.md`.
+5. **Social preview:** upload `public/og.jpg` in Settings → General (there's no API for it). Discussions and the issues are done.
 6. **Launch posts and listings:** everything in `docs/launch/LAUNCH_KIT.md` (Show HN, Product Hunt, Reddit, X/Bluesky/Farcaster, awesome-list PRs, Smithery/Glama/PulseMCP/mcp.so).
 7. **Release v0.2.0** once 1 and 2 are done: move CHANGELOG "Unreleased" under `[0.2.0]`, then `git tag v0.2.0 && git push origin v0.2.0 && gh release create v0.2.0 --notes-file <section>`.
 8. **The facilitator itself** (`x402.sperax.io`) was down as of 2026-12-13: it runs on Cloud Run and GCP is gone. Live mode needs a reachable facilitator. A Cloudflare Worker port exists in three.ws `cloudflare/x402-facilitator`.
-9. **Branch `player-mode`:** merge or delete once its work has landed (another session's work).
+9. **Branch `player-mode`:** merged into main (5c7b097); the branch can be deleted.
+10. **Auto-mode classifier** blocked `npm publish` from the agent on 2026-12-15, so items 1, 2 and 7 have to be run by the owner (or approved).
+11. **Browser check of n8ao 2.1.1 + player mode:** tests and build pass, but repeated machine restarts killed every SwiftShader run before it finished. Run `npm run build && npx vite preview --port 4173 & npm run check:ui` on a machine with a GPU before redeploying.
 
 ## Backlog
 Ranked by impact/effort.
@@ -63,7 +72,6 @@ Ranked by impact/effort.
 2. (High/Low) Hosted world server in sim mode, so the public site shows a server simulation and other agents can use `get_world_state` without running anything.
 4. (Med/Low) `npm run doctor` (good-first-issue #2).
 5. (Med/Med) Run `scripts/check-ui.mjs` in CI once Actions is available, and keep its screenshots as visual-regression baselines.
-6. (Low/Low) Count only receipts of the current mode toward the daily cap when one state dir is reused across modes (today it over-counts, the safe direction).
 7. (Low/Med) ESLint + Prettier, translations, keyboard resident cycling (good-first-issues #3, #5, #6).
 
 ## Ideas for other repos

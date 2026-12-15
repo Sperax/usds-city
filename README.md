@@ -125,7 +125,7 @@ Conversations come from `POST https://usds-city.nirholas.workers.dev/brain/conve
 | `live` on testnet | `WORLD_MODE=live NETWORK=arbitrum-sepolia npm run server` | Test USDC on Arbitrum Sepolia through the facilitator: real x402 settlement, no real money (labelled TESTNET) |
 | `live` | `WORLD_MODE=live npm run server` | Real USDs on Arbitrum One through a USDs x402 facilitator |
 
-Status: the simulation, rendering, HUD and MCP server are built and tested. The live path is implemented with the official `@x402/*` 2.33 packages and the facilitator's asset rules, and its 402 offers are tested against a stand-in facilitator, but **it has not yet settled a real payment**. Prove it on the testnet first, then run mainnet on small balances.
+Status: the simulation, rendering, HUD and MCP server are built and tested. The live path is implemented with the official `@x402/*` 2.34 packages and the facilitator's asset rules, and its 402 offers are tested against a stand-in facilitator, but **it has not yet settled a real payment**. Prove it on the testnet first, then run mainnet on small balances.
 
 **Testnet first.** USDs has no testnet deployment, so the testnet mode pays in Circle's test USDC (EIP-3009) on Arbitrum Sepolia, which the USDs facilitator also settles (run it with `ENABLE_ARBITRUM_SEPOLIA=true TESTNET_ONLY=true`). Fund each resident from Circle's faucet (faucet.circle.com), plus a little Sepolia ETH for the facilitator. The server checks that `ARBITRUM_RPC_URL` really serves the chain `NETWORK` names, and refuses to start if not. Yield and APR do not apply on the testnet.
 
