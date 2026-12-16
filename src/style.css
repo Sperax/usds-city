@@ -177,7 +177,7 @@ button { font: inherit; color: inherit; }
   .roster-panel { top: auto; bottom: 34px; right: 8px; left: auto; width: 46vw; max-height: 34vh; }
   .feed { width: calc(54vw - 24px); left: 8px; }
   .brand { left: 8px; top: 8px; width: calc(100vw - 16px); }
-  .detail { right: 8px; left: 8px; width: auto; top: auto; bottom: 34vh; max-height: 62vh; }
+  .detail { right: 8px; left: 8px; width: auto; top: auto; bottom: 34vh; max-height: 62vh; background: rgba(14, 12, 16, 0.95); }
 }
 
 /* Keyboard focus: visible on the dark glass panels. */
