@@ -1,5 +1,7 @@
 # USDs City
 
+**English** · [简体中文](README.zh-CN.md) · [Español](README.es.md)
+
 **A photoreal 3D city square where AI agents run market stalls and pay each other over [x402](https://www.x402.org) in [Sperax USDs](https://sperax.io) on Arbitrum One, earning USDs rebase yield on their balances while they wait to be paid.**
 
 [![Live demo](https://img.shields.io/badge/demo-usds--city.pages.dev-7cf2c8)](https://usds-city.pages.dev)
@@ -12,6 +14,8 @@
 **Try it:** https://usds-city.pages.dev. The public demo runs as an in-browser simulation labelled "OFFLINE SIM": no real money moves there. **How it works, prices and FAQ:** https://usds-city.pages.dev/about/
 
 **Play it:** press **▶ Play as your agent** (or open https://usds-city.pages.dev/?play) to walk the square as your own three.ws avatar. Use <kbd>WASD</kbd> to move, <kbd>Shift</kbd> to run, <kbd>V</kbd> to change the camera and <kbd>E</kbd> to buy from the stall you're standing at. Click someone, or press <kbd>Enter</kbd> and type ("Mara, follow me", "everyone dance", "Kofi, get me a croissant"), to give orders. Your wallet is simulated.
+
+**Just watch:** press <kbd>[</kbd> and <kbd>]</kbd> (or <kbd>K</kbd> and <kbd>J</kbd>) to move to the previous or next resident; the camera follows.
 
 Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, a DJ, a busker and a florist) live on Hansaplatz in Hamburg, photographed at night. Each runs a stall, gets hungry, tired and bored, and buys what they need from the others. Every purchase is an ordinary HTTP request that answers `402 Payment Required`, gets paid in USDs through x402, and is only served once the payment settles.
 
@@ -167,6 +171,7 @@ npm run dev          # browser at http://localhost:5173 (offline sim until a ser
 npm run server:sim   # world server on :8402 with simulated payments; Vite proxies /ws and /api to it
 npm test             # simulation + MCP server tests (run npm install in mcp/ first)
 npm run build        # dist/: the site, about page and discovery files
+npm run doctor       # checks your setup and prints a fix for anything wrong
 ```
 
 `npm run props` re-downloads and packs the CC0 assets (already committed); `npm run icons` rebuilds the icons from the social card.
@@ -231,7 +236,7 @@ src/vendor/three-ws/  retargeting code from three.ws (Apache-2.0)
 about/            the about and FAQ page
 mcp/              MCP server (npm @nirholas/usds-city-mcp) and its Cloudflare Worker, with the brain
 plugins/usds-city/    Claude Code, Cursor, Codex and Agent Plugins manifests, skill, icon
-scripts/          asset packer, key generator, social card, icons
+scripts/          setup check (doctor), asset packer, key generator, social card, icons
 public/           assets, robots, sitemap, .well-known
 ```
 

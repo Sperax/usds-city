@@ -6,6 +6,14 @@ and both use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- HUD: the x402 rail counts down to the next payment slot every second instead of every state message, and the offline simulation shows its wait too (#6).
+- `npm run doctor`: checks the Node version, the installs in the root and `mcp/`, the key file's mode, the configuration and, in live mode, that the facilitator answers. Prints a fix for each failure (#7).
+- Keyboard: `[` and `]` (or `k` and `j`) select and follow the previous or next resident (#8).
+- Tests for the scripted small talk: known speakers, nothing empty, same seed gives the same talk (#9).
+- ESLint (`npm run lint`), run in CI (#10).
+- README in Simplified Chinese and Spanish (#11).
+
 ## [0.2.0] - 2026-12-15 (MCP server 1.2.0)
 
 ### Added

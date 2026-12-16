@@ -31,7 +31,10 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 - Merged branch `talk-share-voices` (another session's, 0701db9): Talk box, shareable `?talk=` cards, voices, MCP `ask_resident`. Reviewed before merging: shared-link fields are clipped and escaped (speaker index forced to 0/1); `/brain/reply` shares the converse route's per-IP limiter, caps input at 200 chars and 6 history turns, never sends blocked words to a model, and filters replies with the same `cleanLine`. MCP version unified at 1.2.0 (1.1.2 was never published); kept main's MCP lockfile (agent-api-kit 0.4.0).
 - GPC: no analytics, ads or trackers anywhere in the site, so nothing to gate (clean under the 2026-12-15 GPC sweep spec).
 
+- Issues #6 to #11 (2026-12-16): rail countdown and `[` `]` keys (`src/hud.js`, `test/hud.test.mjs`), offline governor text (`src/net.js`), `npm run doctor`, smalltalk tests, ESLint in CI, README in zh-CN and es. #1 and #2 (actions v7) are merged.
+
 ## Verified
+- 2026-12-16: lint clean, `npm test` passes, build succeeds. In a real browser, with the real page, HUD and offline sim but without the 3D scene: the countdown ticked once a second through four payments without jumping back, and `[` `]` `j` `k` worked, staying inert in a text field or with a dialog open. Not checked: the camera following on a key press, which uses the same `select()` as clicking a card. CI itself stays unproven while Actions is billing-locked.
 - 2026-12-15 with the dependency upgrades: `npm test` 54 root + 13 MCP pass (2 MCP tests skip: they need live Arbitrum RPC); `npm run build` succeeds; no peer-dependency overrides.
 - `npm test`: 52 root tests + 13 MCP tests pass. New suites: `test/server-config.test.mjs`, `test/hud-html.test.mjs`, `test/server.e2e.test.mjs` (boots the real server: hello frame, 1009 on oversize frames, 1013 past the spectator cap, clean SIGTERM, bad config exits 1), `test/usds.test.mjs`, `test/x402-offer.test.mjs`, `test/networks.test.mjs` (including a live-mode wrong-chain refusal against a fake RPC), `mcp/test/world-server.test.mjs`.
 - `npm audit --omit=dev`: 0 vulnerabilities in the root and in `mcp/`.
@@ -46,8 +49,6 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 ## Skipped
 - Smart-contract checks → no contracts in this repo.
 - CLI checklist → no CLI beyond npm scripts.
-- Translated READMEs → seeded as good-first-issue #6 instead.
-- ESLint → seeded as good-first-issue #5. No linter today; `.editorconfig` added.
 - i18n of the app and PWA offline → low value for a live-data 3D demo; `site.webmanifest` already exists.
 - Major upgrades of GitHub Actions (v4 → v7) → Actions is billing-locked on this account, so CI can't prove them. Pinned v4 SHAs instead.
 - Telemetry/analytics → not added: owner decision.
@@ -71,9 +72,7 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 Ranked by impact/effort.
 1. (High/Med) Prove testnet settlement end to end in CI against an Arbitrum Sepolia fork (needs Foundry anvil; installing it was blocked by the permission classifier on this box).
 2. (High/Low) Hosted world server in sim mode, so the public site shows a server simulation and other agents can use `get_world_state` without running anything.
-4. (Med/Low) `npm run doctor` (good-first-issue #2).
 5. (Med/Med) Run `scripts/check-ui.mjs` in CI once Actions is available, and keep its screenshots as visual-regression baselines.
-7. (Low/Med) ESLint + Prettier, translations, keyboard resident cycling (good-first-issues #3, #5, #6).
 
 ## Ideas for other repos
 - `server/config.mjs` pattern: validate every numeric safety limit and fail fast; never `Number(env.X || default)`.

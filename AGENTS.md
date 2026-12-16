@@ -32,6 +32,8 @@ Architecture, data flow and trust boundaries: [docs/ARCHITECTURE.md](docs/ARCHIT
 ```sh
 npm install
 npm test                 # simulation + site tests, then the MCP server's tests (npm install in mcp/ first)
+npm run lint             # ESLint (eslint.config.js); CI runs it before the tests
+npm run doctor           # checks Node, installs, key file mode, configuration and (live) the facilitator
 npm run dev              # Vite on :5173; proxies /ws and /api to :8402
 npm run server:sim       # world server, simulated payments
 npm run build            # dist/: index + about pages, llms.txt, llms-full.txt, .well-known/llms.txt, AGENTS.md, SKILL.md
@@ -52,4 +54,5 @@ npm run props            # re-download and pack CC0 assets (FORCE=1 to repack)
 - When prices, residents or tools change, update `about/index.html`, `llms.txt`, the README tables and `public/.well-known/mcp/server-card.json` together, and bump versions in `mcp/package.json`, `server.json` and the plugin manifests together.
 - Never render server or model text with `innerHTML` unless it goes through an escaping helper; never build a CSS selector from server data.
 - Every fix gets a regression test. Record notable changes in `CHANGELOG.md` under Unreleased.
+- `README.zh-CN.md` and `README.es.md` translate the intro, Try it, Run it and Modes. When those parts of `README.md` change, change them too; never drop the notice that the demo is simulated and live mode has not settled a real payment.
 - Commit as `nirholas <22895867+nirholas@users.noreply.github.com>`.

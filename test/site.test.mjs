@@ -67,3 +67,20 @@ test('the hidden attribute beats any display a class sets', () => {
   // visible in offline and sim mode although the HUD set it hidden.
   assert.match(read('src/style.css'), /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
 });
+
+test('each README links the other languages and keeps the honest status', () => {
+  const pages = {
+    'README.md': [/no real money moves there/, /has not yet settled a real payment/],
+    'README.zh-CN.md': [/不会动用任何真实资金/, /至今尚未结算过任何一笔真实付款/],
+    'README.es.md': [/no mueve dinero real/, /todavía no ha liquidado ningún pago real/],
+  };
+  for (const [page, status] of Object.entries(pages)) {
+    const text = read(page);
+    const switcher = text.split('\n')[2];
+    for (const other of Object.keys(pages)) assert.equal(switcher.includes(`](${other})`), other !== page, `${page} links ${other}`);
+    for (const re of status) assert.match(text, re, page);
+    // The commands must match the English README, whatever the language.
+    for (const cmd of ['npm install', 'npm run dev', 'npm run server:sim', 'npm test', 'npm run build', 'npm run doctor', 'npm run keys']) assert.ok(text.includes(`\n${cmd}`), `${page}: ${cmd}`);
+    for (const mode of ['`offline`', '`sim`', '`live`', 'NETWORK=arbitrum-sepolia', 'OFFLINE SIM']) assert.ok(text.includes(mode), `${page}: ${mode}`);
+  }
+});

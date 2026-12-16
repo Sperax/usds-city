@@ -4,6 +4,7 @@
 
 ## How you tested it
 
+- [ ] `npm run lint` passes
 - [ ] `npm test` passes (root and `mcp/`)
 - [ ] `npm run build` passes
 - [ ] For visual changes: a screenshot, or what you looked at
