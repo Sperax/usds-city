@@ -70,13 +70,19 @@ function startOffline(handlers) {
   let lastPay = -1e9;
   let inFlight = false;
 
+  /** Why the next payment has to wait, or null when the slot is open. */
+  const slotWait = () => {
+    const wait = INTERVAL - (performance.now() - lastPay) / 1000;
+    return wait > 0 ? `next payment slot in ${Math.ceil(wait)}s` : null;
+  };
+
   const state = () => ({
     mode: 'offline',
     note: `No world server reachable: this browser is running the simulation itself. No real money moves.${VISITORS ? ' Visitors walk in with simulated USDs and shop at the stalls.' : ''}`,
     payIntervalS: INTERVAL,
     paymentsToday: residentPays,
     visitorPaymentsToday: visitorPays,
-    governor: inFlight ? 'another payment is settling' : null,
+    governor: inFlight ? 'another payment is settling' : slotWait(),
     chain: { apr: null },
     agents: AGENTS.map((a) => ({
       id: a.id, name: a.name, role: a.role, stall: a.stall, avatar: a.avatar, gait: a.gait, address: null,
@@ -95,8 +101,8 @@ function startOffline(handlers) {
       if (a.balance < price) return { ok: false, reason: 'not enough USDs' };
       if (phase !== 'counter') return { ok: true };
       if (inFlight) return { ok: false, reason: 'another payment is settling' };
-      const wait = INTERVAL - (performance.now() - lastPay) / 1000;
-      return wait > 0 ? { ok: false, reason: `next payment slot in ${Math.ceil(wait)}s` } : { ok: true };
+      const reason = slotWait();
+      return reason ? { ok: false, reason } : { ok: true };
     },
     pay: async (buyer, seller, svc) => {
       inFlight = true;

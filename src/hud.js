@@ -14,6 +14,55 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const byData = (root, key, value) => [...root.children].find((el) => el.dataset[key] === String(value)) || null;
 const YEAR_MS = 365 * 86400 * 1000;
 
+// ── Payment slot countdown ──────────────────────────────────────
+
+const SLOT_TEXT = /^next payment slot in (\d{1,6})s$/;
+const SETTLING = 'another payment is settling';
+
+/** When the next payment may start: the interval runs from the start of the last one. Times in ms. */
+export function slotAfter(startedAt, payIntervalS) {
+  return startedAt + Math.max(0, num(payIntervalS)) * 1000;
+}
+
+/**
+ * Every estimate of the slot is the true time or slightly later (the server
+ * rounds its seconds up, and messages take time to arrive), so of two
+ * estimates of the same slot the earlier is better. Keeping it also stops the
+ * countdown from jumping back up when a state message arrives.
+ */
+export function closerSlot(known, next) {
+  return known !== null && next > known && next - known < 1500 ? known : next;
+}
+
+/** What the x402 rail stat says at `now`: the governor's reason, with the slot wait counted down. */
+export function railText(governor, slotAt, now) {
+  if (governor && !SLOT_TEXT.test(governor)) return governor;
+  const left = slotAt === null ? 0 : Math.ceil((slotAt - now) / 1000);
+  return left > 0 ? `next payment slot in ${left}s` : 'open';
+}
+
+// ── Keyboard ────────────────────────────────────────────────────
+
+const inTextField = (el) => Boolean(el) && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '') || el.isContentEditable === true);
+
+/** Which way a key press moves through the residents: -1, 1, or 0 for any other key. */
+export function residentStep(e) {
+  if (e.metaKey) return 0;
+  // Many keyboard layouts type [ and ] with AltGr or Option, so only a bare Ctrl rules them out.
+  if (e.key === '[' || e.key === ']') return e.ctrlKey && !e.altKey ? 0 : e.key === '[' ? -1 : 1;
+  if (e.ctrlKey || e.altKey) return 0;
+  const k = e.key.toLowerCase();
+  return k === 'k' ? -1 : k === 'j' ? 1 : 0;
+}
+
+/** The resident one step from `current`, wrapping round; the first or last when none is selected. */
+export function neighbour(ids, current, step) {
+  if (!ids.length) return null;
+  const i = ids.indexOf(current);
+  if (i < 0) return step > 0 ? ids[0] : ids[ids.length - 1];
+  return ids[(i + step + ids.length) % ids.length];
+}
+
 export class Hud {
   constructor() {
     this.state = null;
@@ -22,6 +71,8 @@ export class Hud {
     this.selected = null;
     this.baseAt = performance.now();
     this.names = {};
+    this.governor = null;
+    this.slotAt = null;
     this.onSelect = null;
     $('#feed-toggle')?.addEventListener('click', (e) => {
       const collapsed = document.body.classList.toggle('feed-collapsed');
@@ -30,7 +81,16 @@ export class Hud {
     $('#close-detail')?.addEventListener('click', () => this.onSelect?.(null));
     // Escape closes the resident panel, unless focus is in a text field.
     addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.selected && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) this.onSelect?.(null);
+      if (e.key === 'Escape' && this.selected && !inTextField(document.activeElement)) this.onSelect?.(null);
+    });
+    // [ and ] (or k and j) select and follow the previous and next resident.
+    addEventListener('keydown', (e) => {
+      const step = residentStep(e);
+      if (!step || !this.state || inTextField(document.activeElement) || $('[aria-modal="true"]')) return;
+      const id = neighbour(this.state.agents.map((a) => a.id), this.selected, step);
+      if (!id) return;
+      this.onSelect?.(id);
+      byData($('#roster'), 'id', id)?.scrollIntoView({ block: 'nearest' });
     });
   }
 
@@ -38,6 +98,10 @@ export class Hud {
     const first = !this.state;
     this.state = state;
     this.baseAt = performance.now();
+    this.governor = state.governor ? String(state.governor) : null;
+    const wait = SLOT_TEXT.exec(this.governor || '');
+    if (wait) this.slotAt = closerSlot(this.slotAt, this.baseAt + Number(wait[1]) * 1000);
+    else if (!this.governor) this.slotAt = null;
     for (const a of state.agents) this.names[a.id] = a.name;
     if (first) {
       this.renderRoster();
@@ -67,9 +131,30 @@ export class Hud {
     const visitorPaid = s.visitorPaymentsToday ?? 0;
     $('#stat-paid').textContent = `${(s.paymentsToday ?? 0) + visitorPaid}`;
     $('#stat-paid').title = visitorPaid ? `${s.paymentsToday ?? 0} between residents, ${visitorPaid} from visitors` : '';
-    $('#stat-rail').textContent = s.governor ? s.governor : 'open';
+    this.renderRail();
     $('#stat-gas').textContent = s.chain?.facilitatorEth ? `${Number(s.chain.facilitatorEth).toFixed(5)} ETH` : '—';
     $('#row-gas').hidden = s.mode !== 'live';
+  }
+
+  renderRail() {
+    const text = railText(this.governor, this.slotAt, performance.now());
+    const el = $('#stat-rail');
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /** Residents' payments share one rail; visitors and the player pay on their own. */
+  trackRail(e) {
+    if (e.visitor || e.player) return;
+    const waiting = !this.governor || SLOT_TEXT.test(this.governor);
+    if (e.type === 'pay:start') {
+      this.slotAt = slotAfter(performance.now(), this.state?.payIntervalS);
+      if (waiting) this.governor = SETTLING;
+    } else if (e.type === 'pay:ok' || e.type === 'pay:fail') {
+      // A settled receipt says how long it took, which gives the start to anyone who joined midway.
+      if (num(e.ms) > 0) this.slotAt = closerSlot(this.slotAt, slotAfter(performance.now() - num(e.ms), this.state?.payIntervalS));
+      if (this.governor === SETTLING) this.governor = null;
+    } else return;
+    this.renderRail();
   }
 
   renderRoster() {
@@ -102,6 +187,7 @@ export class Hud {
 
   tick(snapAgents) {
     if (!this.state) return;
+    this.renderRail();
     const live = this.state.mode === 'live';
     for (const a of this.state.agents) {
       const card = byData($('#roster'), 'id', a.id);
@@ -162,6 +248,7 @@ export class Hud {
   }
 
   event(e) {
+    this.trackRail(e);
     const feed = $('#feed-list');
     const key = `${e.buyer}:${e.seller}`;
     if (e.type === 'pay:start') {
