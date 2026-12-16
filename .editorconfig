@@ -8,7 +8,7 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-[{mcp/**.mjs,test/brain-client.test.mjs,test/bubbles.test.mjs}]
+[{mcp/**.mjs,test/brain-client.test.mjs,test/bubbles.test.mjs,test/share.test.mjs}]
 indent_style = tab
 
 [*.md]

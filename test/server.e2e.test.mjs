@@ -28,7 +28,9 @@ async function waitUp(child, ms = 120_000) {
     if (child.exitCode !== null) throw new Error(`server exited: ${child.output()}`);
     try {
       if ((await fetch(`${BASE}/health`)).ok) return;
-    } catch {}
+    } catch {
+      // Not listening yet.
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`server did not start: ${child.output()}`);

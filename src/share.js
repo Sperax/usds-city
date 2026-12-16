@@ -191,7 +191,9 @@ export async function shareTalk(talk, base = SITE) {
   }
   try {
     await navigator.clipboard?.writeText(url);
-  } catch {}
+  } catch {
+    // Clipboard blocked: the downloaded card is still worth having.
+  }
   if (!blob) return 'failed';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

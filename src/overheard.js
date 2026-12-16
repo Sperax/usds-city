@@ -112,7 +112,9 @@ export class Overheard {
     let code = null;
     try {
       code = new URLSearchParams(location.search).get('talk');
-    } catch {}
+    } catch {
+      // No readable address: nothing to pin.
+    }
     const t = code && decodeTalk(code);
     if (!t) return;
     const key = `p${this.nextKey++}`;
@@ -134,7 +136,9 @@ export class Overheard {
       const u = new URL(location.href);
       u.searchParams.delete('talk');
       history.replaceState(history.state, '', u);
-    } catch {}
+    } catch {
+      // The address cannot be changed here: the link stays as it is.
+    }
   }
 
   async share(key) {
@@ -146,7 +150,9 @@ export class Overheard {
       // A link from a dev server would lead nowhere for whoever receives it.
       const local = /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(location.hostname) || !location.protocol.startsWith('http');
       status = await shareTalk(t, local ? undefined : `${location.origin}${location.pathname}`);
-    } catch {}
+    } catch {
+      // Reported below as failed.
+    }
     this.say({ shared: 'Shared.', downloaded: 'Card saved, link copied.', cancelled: '', failed: 'Could not share this one.' }[status] ?? '');
   }
 

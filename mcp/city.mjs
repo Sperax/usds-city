@@ -57,7 +57,6 @@ export const routePath = (agentId, serviceId) => `/x402/${agentId}/${serviceId}`
 
 export function residentInfo(def) {
 	const stall = stallById[def.stall];
-	const svc = stall.service;
 	return {
 		id: def.id,
 		name: def.name,

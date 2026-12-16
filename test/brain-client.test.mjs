@@ -176,7 +176,7 @@ test('reply: a new person in a visitor slot, or a new token, starts a new chat',
 
 test('reply: an answer that arrives after the person left is not remembered', async () => {
 	let release;
-	const fetch = (url) => new Promise((resolve) => (release = () => resolve({ ok: true, status: 200, json: async () => ({ text: 'Bye then.', emote: 'wave', thought: 'Gone.', affinity: 4, source: 'workers-ai:test' }) })));
+	const fetch = () => new Promise((resolve) => (release = () => resolve({ ok: true, status: 200, json: async () => ({ text: 'Bye then.', emote: 'wave', thought: 'Gone.', affinity: 4, source: 'workers-ai:test' }) })));
 	const brain = createBrain({ url: 'https://brain.test/brain', fetch, minGapMs: 0 });
 	const v = { id: 'v2', gen: 1, def: { name: 'Ada', visitor: true } };
 	const p = brain.reply(v, 'hi');

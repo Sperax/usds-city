@@ -145,7 +145,6 @@ test('converse hook: a reply for a visitor whose slot changed hands is dropped',
 });
 
 test('the player walks in, buys, and gives orders that respect the rails', async () => {
-  let now = 0;
   const wallet = { canPay: (p, price) => (p.balance >= price ? { ok: true } : { ok: false, reason: 'empty' }), pay: async (p, seller, svc) => { p.balance -= Number(svc.price); seller.balance += Number(svc.price); return { tx: null }; } };
   const sim = new CitySim({
     seed: 3,
@@ -156,7 +155,7 @@ test('the player walks in, buys, and gives orders that respect the rails', async
   });
   for (const a of sim.agents) a.balance = 5;
   const events = [];
-  const run = async (secs) => { for (let i = 0; i < secs * 4; i++) { now += 0.25; sim.tick(0.25); await Promise.resolve(); await Promise.resolve(); events.push(...sim.drainEvents()); } };
+  const run = async (secs) => { for (let i = 0; i < secs * 4; i++) { sim.tick(0.25); await Promise.resolve(); await Promise.resolve(); events.push(...sim.drainEvents()); } };
   assert.equal(sim.command('mara', 'come').ok, false, 'no orders before stepping in');
   sim.setPlayer({ x: 0, z: 4, name: 'Tester', balance: 2 }, wallet);
   assert.ok(sim.people.includes(sim.player));

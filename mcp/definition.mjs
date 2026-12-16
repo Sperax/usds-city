@@ -166,7 +166,9 @@ const tools = [
 				try {
 					const res = await fetch(`${process.env.USDS_CITY_BRAIN_URL || BRAIN_URL}/converse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req), signal: AbortSignal.timeout(20000) });
 					if (res.ok) conv = await res.json();
-				} catch {}
+				} catch {
+					// Brain unreachable: the scripted talk below answers instead.
+				}
 			}
 			if (!conv?.lines?.length) conv = smalltalk(req);
 			const name = (id) => (id === da.id ? da.name : id === db.id ? db.name : id);
@@ -221,7 +223,9 @@ const tools = [
 				try {
 					const res = await fetch(`${process.env.USDS_CITY_BRAIN_URL || BRAIN_URL}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req), signal: AbortSignal.timeout(20000) });
 					if (res.ok) out = await res.json();
-				} catch {}
+				} catch {
+					// Brain unreachable: the scripted talk below answers instead.
+				}
 			}
 			if (!out?.text) out = smallreply(req);
 			const data = { resident: d.id, name: d.name, role: d.role, said: req.said, reply: out.text, emote: out.emote || 'talk', thought: out.thought || '', affinity: out.affinity ?? 0, source: out.source || 'llm', ...(out.filtered ? { filtered: true } : {}), simulated: true };

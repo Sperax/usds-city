@@ -12,7 +12,6 @@ import { QUALITY } from './scene.js';
 import { STALLS } from '../shared/world.js';
 
 const BPM = 124;
-const LAMPS = [[-11.2, -5.5], [11.2, -5.5], [-11.5, 6.5], [11.5, 6.5], [-4.2, -11.6], [4.4, -11.6]];
 const WARM = [0xffd9a0, 0xffe7c2, 0xffc77a];
 const PARTY = [0xff6fb5, 0x7cf2c8, 0xffd36b, 0x8ab4ff, 0xc792ff];
 

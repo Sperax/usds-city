@@ -29,7 +29,9 @@ export class Voices {
     let saved = null;
     try {
       saved = localStorage.getItem(KEY);
-    } catch {}
+    } catch {
+      // Storage blocked: voices start off.
+    }
     this.on = this.supported && saved === 'on';
     this.pending = 0;
     this.list = [];
@@ -50,7 +52,9 @@ export class Voices {
     this.on = this.supported && !!on;
     try {
       localStorage.setItem(KEY, this.on ? 'on' : 'off');
-    } catch {}
+    } catch {
+      // Storage blocked: the choice lasts until the page closes.
+    }
     if (!this.on) this.stop();
   }
 

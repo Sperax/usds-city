@@ -21,7 +21,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { WebSocketServer } from 'ws';
-import { createPublicClient, fallback, formatEther, http, parseEther } from 'viem';
+import { createPublicClient, fallback, formatEther, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CitySim } from '../shared/sim.js';
 import { createBrain } from '../shared/brain-client.js';

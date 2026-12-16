@@ -420,7 +420,7 @@ export class CitySim {
     const pa = { x: mid.x - Math.sin(ang) * 0.55, z: mid.z - Math.cos(ang) * 0.55 };
     const pb = { x: mid.x + Math.sin(ang) * 0.55, z: mid.z + Math.cos(ang) * 0.55 };
     const secs = 16 + this.rand() * 14;
-    const talk = (x, y, p) => {
+    const talk = (x, y) => {
       x.ry = yawTo(x, y);
       this.wait(x, 'chat', secs, 'chat', `Talking with ${y.def.name}`,
         (dt) => (x.needs.social = clamp(x.needs.social + dt * 1.4, 0, 100)),
@@ -436,7 +436,7 @@ export class CitySim {
       if (a.state === 'chat' && b.state === 'pause') {
         b.x = pb.x;
         b.z = pb.z;
-        talk(b, a, pb);
+        talk(b, a);
       }
     };
     this.emit('chat', { a: a.id, b: b.id });

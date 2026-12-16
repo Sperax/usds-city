@@ -24,6 +24,8 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: mcp
+      - name: Lint
+        run: npm run lint
       - name: Simulation and MCP server tests
         run: npm test
       - name: Build the site
