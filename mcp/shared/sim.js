@@ -26,9 +26,12 @@ const VISITOR_PATIENCE = 75;
 const MAX_LINE = 3;
 const COUNTER = 1.45;
 const LINE_GAP = 0.8;
-/** How much visitors favour each stall when they write their shopping list. */
 /** Emotes a conversation may carry, as animation names the client knows. */
 const EMOTE_ANIM = { talk: 'chat', laugh: 'laugh', nod: 'nod', shrug: 'shrug', wave: 'wave', point: 'point', think: 'think', cheer: 'cheer', facepalm: 'facepalm', dance: 'dance', phone: 'phone', sigh: 'sigh' };
+/** How an owner holds themselves at their stall, where it isn't simply standing there. */
+const WORKING = { dj: 'dj', busker: 'play', chess: 'sit' };
+const SERVING = { barber: 'cut', chess: 'sit', dj: 'dj', busker: 'play' };
+/** How much visitors favour each stall when they write their shopping list. */
 const VISITOR_TASTE = { coffee: 3, bakery: 3, fruit: 2, florist: 2, busker: 1.5, dj: 1.5, barber: 1, chess: 1 };
 
 /** Small seeded RNG so a world can be replayed from its seed. */
@@ -320,7 +323,7 @@ export class CitySim {
     }
     if (a.customer) return; // serving: the customer's flow drives the animations
     const waiting = this.lines[stall.id].length;
-    a.anim = stall.id === 'dj' ? 'dj' : stall.id === 'busker' ? 'play' : 'work';
+    a.anim = WORKING[stall.id] || 'work';
     a.act = waiting ? `Running the ${stall.name} (${waiting} in line)` : `Running the ${stall.name}`;
     a.workTime = (a.workTime || 0) + dt;
     // Every few seconds, ask whether something is worth more than staying open.
@@ -672,7 +675,7 @@ export class CitySim {
       const owner = this.owners[stall.id];
       if (owner && owner.customer === a.id) {
         owner.customer = null;
-        if (owner.state === 'work') owner.anim = 'work';
+        if (owner.state === 'work') owner.anim = WORKING[stall.id] || 'work';
       }
     }
     a.stall = null;
@@ -769,7 +772,7 @@ export class CitySim {
     a.state = 'pay';
     a.anim = 'pay';
     a.act = `Paying ${owner.def.name} ${stall.service.price} USDs over x402`;
-    owner.anim = 'serve';
+    owner.anim = SERVING[stall.id] || 'serve';
     owner.act = `Waiting to be paid ${stall.service.price} USDs by ${a.def.name}`;
     const who = a.visitor ? { visitor: true, buyerName: a.def.name } : {};
     this.emit('pay:start', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, ...who });
@@ -875,7 +878,7 @@ export class CitySim {
       for (const [n, g] of Object.entries(svc.gains)) a.needs[n] = clamp(a.needs[n] + g, 0, 100);
     };
     owner.act = `Serving ${a.def.name}: ${svc.label} (paid)`;
-    owner.anim = stall.id === 'barber' ? 'cut' : stall.id === 'chess' ? 'sit' : stall.id === 'dj' ? 'dj' : stall.id === 'busker' ? 'play' : 'serve';
+    owner.anim = SERVING[stall.id] || 'serve';
     const finish = () => {
       this.release(a);
     };
@@ -885,7 +888,7 @@ export class CitySim {
       a.x = seat.x;
       a.z = seat.z;
       a.ry = stall.id === 'barber' ? stall.face : stall.face + Math.PI;
-      this.wait(a, 'use', svc.seconds, stall.id === 'chess' ? 'sit-think' : 'sit', `${svc.label} with ${owner.def.name}`, null, () => {
+      this.wait(a, 'use', svc.seconds, stall.id === 'chess' ? 'sit-think' : 'sit-high', `${svc.label} with ${owner.def.name}`, null, () => {
         apply();
         finish();
         this.wait(a, 'pause', 2.5, 'cheer', 'Happy with that');
@@ -933,7 +936,7 @@ export class CitySim {
   /** A treat: take what was bought over to the person it is for. */
   deliver(a, owner, stall, to) {
     const svc = stall.service;
-    owner.anim = 'serve';
+    owner.anim = SERVING[stall.id] || 'serve';
     owner.act = `Serving ${a.def.name}: ${svc.label} for ${to.def.name} (paid)`;
     this.release(a);
     if (to.player) {
@@ -1003,7 +1006,7 @@ export class CitySim {
     if (!gate.ok) return { ok: false, reason: gate.reason };
     owner.customer = 'you';
     p.paying = true;
-    owner.anim = 'serve';
+    owner.anim = SERVING[stall.id] || 'serve';
     owner.act = `Waiting to be paid ${stall.service.price} USDs by ${p.def.name}`;
     const base = { buyer: 'you', seller: owner.id, stall: stall.id, service: stall.service.id, label: stall.service.label, price: stall.service.price, player: true, buyerName: p.def.name };
     this.emit('pay:start', base);
@@ -1014,7 +1017,7 @@ export class CitySim {
         this.note(`${p.def.name} bought a ${stall.service.label.toLowerCase()} from ${owner.def.name}`);
         if (this.converse && this.rand() < 0.5) this.talk(p, owner, { counter: true });
         owner.act = `Serving ${p.def.name}: ${stall.service.label} (paid)`;
-        owner.anim = stall.id === 'barber' ? 'cut' : stall.id === 'dj' ? 'dj' : stall.id === 'busker' ? 'play' : 'serve';
+        owner.anim = SERVING[stall.id] || 'serve';
         owner.serveUntil = this.simSeconds + Math.min(stall.service.seconds, 12);
       },
       (err) => {

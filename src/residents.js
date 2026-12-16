@@ -15,40 +15,12 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import {
-  clipHipBaselineY, hipRestLocalHeight, parseClipJSON, retargetClipToObject,
-} from './vendor/three-ws/animation-retarget.js';
+import { fitClip } from './clips.js';
+import { CLIPS, IN_PLACE } from './clip-names.js';
 import { THREE_WS } from '../shared/world.js';
 
-/** Semantic animation names from the sim → three.ws clip names (male / female gait). */
-const CLIPS = {
-  walk: { m: 'walk', f: 'av-walk-feminine' },
-  run: { m: 'jog', f: 'jog' },
-  idle: { m: 'av-idle-male', f: 'av-idle-female' },
-  work: { m: 'av-idle-breath', f: 'av-idle-breath' },
-  serve: { m: 'xbot-agree', f: 'xbot-agree' },
-  pay: { m: 'think', f: 'think' },
-  sit: { m: 'sitidle', f: 'sitidle' },
-  'sit-think': { m: 'sitloop', f: 'sitloop' },
-  dance: { m: ['av-dance-shuffle', 'av-rap-dance', 'dance'], f: ['av-dance-shuffle', 'rumba', 'av-offabean-dance'] },
-  groove: { m: 'av-listening-music', f: 'av-listening-music' },
-  dj: { m: 'av-banging-tunes', f: 'av-banging-tunes' },
-  play: { m: 'av-conductor', f: 'av-conductor' },
-  cut: { m: 'xbot-agree', f: 'xbot-agree' },
-  chat: { m: ['nod', 'shrug', 'xbot-agree', 'think'], f: ['nod', 'xbot-agree', 'shrug', 'think'] },
-  cheer: { m: 'av-cheering', f: 'av-cheering' },
-  shrug: { m: 'shrug', f: 'shrug' },
-  wave: { m: 'wave', f: 'wave' },
-  // Conversation emotes.
-  laugh: { m: 'av-joy', f: 'av-joy' },
-  nod: { m: 'nod', f: 'nod' },
-  point: { m: 'point', f: 'point' },
-  think: { m: 'think', f: 'think' },
-  facepalm: { m: 'facepalm', f: 'facepalm' },
-  phone: { m: 'av-call-me', f: 'av-call-me' },
-  sigh: { m: 'xbot-sad-pose', f: 'xbot-sad-pose' },
-};
-const IN_PLACE = new Set(['walk', 'av-walk-feminine', 'jog']);
+/** Poses on a seat higher than a chair: how far to lift the body, in metres. */
+const LIFT = { 'sit-high': 0.12 };
 
 const gltf = new GLTFLoader()
   .setMeshoptDecoder(MeshoptDecoder)
@@ -80,28 +52,6 @@ function loadClipJson(name) {
     }));
   }
   return clipJsonCache.get(name);
-}
-
-/** Remove a looping clip's forward drift from the Hips track, keeping the bob. */
-function makeInPlace(clip) {
-  for (const t of clip.tracks) {
-    if (!t.name.endsWith('.position')) continue;
-    const v = t.values;
-    const n = v.length / 3;
-    if (n < 2) continue;
-    const T = t.times[n - 1] - t.times[0] || 1;
-    // The track is in the rig's hips-parent frame, where "forward" may be any
-    // axis, so remove the net drift on all three. A loop's net vertical drift is
-    // zero, so the bob survives.
-    const drift = [0, 1, 2].map((c) => v[(n - 1) * 3 + c] - v[c]);
-    const start = [v[0], v[1], v[2]];
-    const horizontalStart = [0, 1, 2].map((c) => (Math.abs(drift[c]) > 0.05 ? start[c] : 0));
-    for (let i = 0; i < n; i++) {
-      const k = (t.times[i] - t.times[0]) / T;
-      for (let c = 0; c < 3; c++) v[i * 3 + c] -= drift[c] * k + horizontalStart[c];
-    }
-  }
-  return clip;
 }
 
 /** Scale the model so its height is about `meters`; returns the factor. */
@@ -195,13 +145,13 @@ export class Resident {
     this.holder.add(model);
     this.height = look.height || (this.info.gait === 'f' ? 1.68 : 1.8);
     normalizeHeight(this.holder, this.height);
+    this.floorY = this.holder.position.y;
     // Hidden until its first clip plays, so nobody shows up in a T-pose.
     model.visible = false;
     this.revealTimer = setTimeout(() => (model.visible = true), 8000);
     this.group.add(this.holder);
     this.model = model;
     this.mixer = new THREE.AnimationMixer(model);
-    this.hipHeight = hipRestLocalHeight(model);
     this.ready = true;
     this.play(this.anim, 0);
   }
@@ -214,14 +164,9 @@ export class Resident {
     const key = `${this.info.avatar}|${name}`;
     if (!retargetCache.has(key)) {
       retargetCache.set(key, (async () => {
-        const json = await loadClipJson(name);
-        const clip = parseClipJSON(json, name);
-        const base = clipHipBaselineY(clip);
-        const hipScale = base > 0 && this.hipHeight > 0 ? this.hipHeight / base : 1;
-        const res = retargetClipToObject(clip, this.model, { hipScale });
-        if (!res.clip) throw new Error(`clip ${name} does not fit ${this.info.avatar} (${Math.round(res.coverage * 100)}%)`);
-        if (IN_PLACE.has(name)) makeInPlace(res.clip);
-        return res.clip;
+        // Fit against the avatar as loaded: this.model is moving, and its pose would be baked in.
+        const [json, body] = await Promise.all([loadClipJson(name), loadAvatar(this.info.avatar, this.renderer)]);
+        return fitClip(json, name, body, { travels: IN_PLACE.has(name) });
       })());
     }
     const promise = (async () => {
@@ -289,7 +234,7 @@ export class Resident {
     if (look.height && this.height) {
       const k = look.height / this.height;
       this.holder.scale.multiplyScalar(k);
-      this.holder.position.y *= k;
+      this.floorY *= k;
       this.height = look.height;
     }
   }
@@ -315,7 +260,12 @@ export class Resident {
     while (dy < -Math.PI) dy += Math.PI * 2;
     this.yaw += dy * (1 - Math.exp(-dt * 7));
     this.group.position.copy(this.pos);
-    if (this.holder) this.holder.rotation.y = this.yaw;
+    if (this.holder) {
+      this.holder.rotation.y = this.yaw;
+      const lift = LIFT[this.anim] || 0;
+      this.lift = (this.lift || 0) + (lift - (this.lift || 0)) * (1 - Math.exp(-dt * 8));
+      this.holder.position.y = (this.floorY || 0) + this.lift;
+    }
     this.mixer?.update(dt);
   }
 }

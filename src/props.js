@@ -53,14 +53,17 @@ export async function buildSquare(scene) {
   root.name = 'square';
   scene.add(root);
 
-  /** Place prop `id` in a frame (x, z, yaw) with a local offset; returns the instance. */
-  async function put(id, frame, { x = 0, z = 0, y = 0, ry = 0, s = 1, onTop = null } = {}) {
+  /**
+   * Place prop `id` in a frame (x, z, yaw) with a local offset; returns the instance.
+   * `sy` stretches it upright only: seats are brought to the 0.5 m a seated body sits at.
+   */
+  async function put(id, frame, { x = 0, z = 0, y = 0, ry = 0, s = 1, sy = 1, onTop = null } = {}) {
     const obj = await loadProp(id);
     const c = Math.cos(frame.face);
     const sn = Math.sin(frame.face);
     obj.position.set(frame.x + x * c + z * sn, y, frame.z - x * sn + z * c);
     obj.rotation.y = frame.face + ry + (FRONT[id] ?? 0);
-    obj.scale.setScalar(s);
+    obj.scale.set(s, s * sy, s);
     if (onTop) obj.position.y = topOf(onTop) + y;
     root.add(obj);
     obj.updateMatrixWorld(true);
@@ -105,13 +108,13 @@ export async function buildSquare(scene) {
   })());
 
   // Street barber: chair, mirror propped on a crate behind it.
-  jobs.push(put('BarberShopChair_01', S.barber));
+  jobs.push(put('BarberShopChair_01', S.barber, { sy: 0.8 }));
   jobs.push(put('wooden_crate_02', S.barber, { x: 1.1, z: -0.2, ry: Math.PI / 2 }).then((c) => put('ornate_mirror_01', S.barber, { x: 1.1, z: -0.2, onTop: c, ry: -0.5 })));
 
   // Chess table with two chairs.
-  jobs.push(put('round_wooden_table_01', S.chess).then((t) => put('chess_set', S.chess, { onTop: t, ry: 0.2 })));
-  jobs.push(put('painted_wooden_chair_01', S.chess, { z: -1.0, ry: 0 }));
-  jobs.push(put('painted_wooden_chair_01', S.chess, { z: 1.0, ry: Math.PI }));
+  jobs.push(put('round_wooden_table_01', S.chess, { s: 0.78 }).then((t) => put('chess_set', S.chess, { onTop: t, ry: 0.2 })));
+  jobs.push(put('painted_wooden_chair_01', S.chess, { z: -1.0, ry: 0, sy: 1.1 }));
+  jobs.push(put('painted_wooden_chair_01', S.chess, { z: 1.0, ry: Math.PI, sy: 1.1 }));
 
   // Boombox on a crate.
   jobs.push(put('wooden_crate_02', S.dj, { ry: Math.PI / 2 }).then((c) => put('boombox', S.dj, { onTop: c, ry: 0 })));
@@ -127,7 +130,7 @@ export async function buildSquare(scene) {
   jobs.push(put('potted_plant_04', S.florist, { x: 0.55, z: -0.75 }));
 
   // Benches.
-  for (const b of BENCHES) jobs.push(put('painted_wooden_bench', b));
+  for (const b of BENCHES) jobs.push(put('painted_wooden_bench', b, { sy: 0.78 }));
 
   // Fire pit with a living flame light.
   jobs.push(put('stone_fire_pit', { x: FIRE_PIT.x, z: FIRE_PIT.z, face: 0 }));
