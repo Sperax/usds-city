@@ -30,7 +30,7 @@ and both use [Semantic Versioning](https://semver.org/).
 - Avatars no longer twist, float or fold their legs overhead. Clips were fitted against the moving model, which baked the pose of the moment into every clip after the first; they are now fitted against the avatar's rest pose. Clips authored on a world-aligned rig are converted first, seated clips keep their seat height, and nobody drifts off the spot the simulation put them on.
 - Benches, the barber's chair and the chess chairs match the height of a seated body, and the chess hustler sits at the table instead of standing in the chair.
 - A clip is only treated as world-aligned when its thighs start more than 150° from rest, so deep crouches are never mistaken for one.
-- HUD: receipt rows stay on one line (each name and arrow was taking a column of its own), the Play button no longer covers the last Overheard entry, and the resident panel fills in as soon as someone is selected.
+- HUD: receipt rows stay on one line (each name and arrow was taking a column of its own), the Play button no longer covers the last Overheard entry, the resident panel no longer covers either of them, and the resident panel fills in as soon as someone is selected.
 
 ## [0.2.0] - 2026-12-15 (MCP server 1.2.0)
 

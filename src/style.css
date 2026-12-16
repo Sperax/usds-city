@@ -108,7 +108,10 @@ button { font: inherit; color: inherit; }
 #close-detail { position: absolute; top: 8px; right: 10px; background: none; border: 0; font-size: 20px; color: var(--ink-3); cursor: pointer; }
 
 /* Their inner life: mood, wants, goal, skills, neighbours */
-.detail { max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-width: thin; z-index: 7; }
+.detail { max-height: calc(100vh - 104px); overflow-y: auto; scrollbar-width: thin; z-index: 7; } /* stops above the Play button */
+/* While it is open, Overheard takes the room that is left beside it, or steps aside when there is too little. */
+@media (min-width: 1101px) { body:has(#detail:not([hidden])) .overheard { width: min(380px, calc(100vw - 1152px)); } }
+@media (min-width: 1101px) and (max-width: 1400px) { body:has(#detail:not([hidden])) .overheard { display: none; } }
 .life { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .life h4 { margin: 12px 0 5px; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
 .life ul { list-style: none; margin: 0; padding: 0; }
