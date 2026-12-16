@@ -66,7 +66,8 @@ export const PACE = { energized: 1.15, playful: 1.1, confident: 1.08, inspired: 
 export const paceOf = (mood) => (Object.hasOwn(PACE, mood) ? PACE[mood] : 1);
 
 /** Needs that stop everything when they run out, and how low that is. */
-const BREAKING = { energy: 5, hunger: 5 };
+const BREAKING = ['energy', 'hunger'];
+const BREAKS_AT = 5;
 
 // ── Traits ──────────────────────────────────────────────────────
 
@@ -94,6 +95,19 @@ export const TRAITS = {
   blunt: { label: 'Blunt', text: 'Says it as it is', friend: -1 },
 };
 
+/** What a set of traits adds up to, worked out once: these are read on every step of the simulation. */
+function natureOf(traits) {
+  const nature = { decay: Object.fromEntries(NEEDS.map((n) => [n, 1])), pull: {}, learn: 1, calm: 1, friend: 0 };
+  for (const t of traits.map((id) => TRAITS[id])) {
+    for (const [n, k] of Object.entries(t.decay || {})) nature.decay[n] *= k;
+    for (const [k, v] of Object.entries(t.pull || {})) nature.pull[k] = (nature.pull[k] || 0) + v;
+    nature.learn *= t.learn ?? 1;
+    nature.calm *= t.calm ?? 1;
+    nature.friend += t.friend ?? 0;
+  }
+  return nature;
+}
+
 // ── Skills ──────────────────────────────────────────────────────
 
 export const SKILLS = {
@@ -112,10 +126,11 @@ export const SKILLS = {
 export const TRADE = { coffee: 'brewing', bakery: 'baking', fruit: 'trading', barber: 'barbering', chess: 'chess', dj: 'mixing', busker: 'songwriting', florist: 'floristry' };
 export const MAX_LEVEL = 10;
 /** Practice points needed to be at `level`. Level 1 takes a few tries, level 10 a few weeks of nights. */
-export const pointsFor = (level) => Math.round(30 * level ** 1.6);
+const POINTS = Array.from({ length: MAX_LEVEL + 1 }, (_, l) => Math.round(30 * l ** 1.6));
+export const pointsFor = (level) => POINTS[level];
 export function levelOf(points) {
   let l = 0;
-  while (l < MAX_LEVEL && points >= pointsFor(l + 1)) l++;
+  while (l < MAX_LEVEL && points >= POINTS[l + 1]) l++;
   return l;
 }
 
@@ -183,6 +198,8 @@ const NEXT_GOALS = [
   { title: 'Know everyone by name', steps: [['friends', 7], ['level', 8, 'charisma']] },
 ];
 
+/** Simulated seconds between looks at everyone's mood, wants and goal. Events update them at once. */
+const TICK = 5;
 const WANTS = 3;
 const WANT_HOURS = 10;
 const NAME = Object.fromEntries(AGENTS.map((a) => [a.id, a.name]));
@@ -213,6 +230,7 @@ export class Life {
       const def = LIVES[a.id] || { traits: [], skills: {}, goal: NEXT_GOALS[0] };
       a.life = {
         traits: def.traits,
+        nature: natureOf(def.traits),
         feelings: [],
         skills: Object.fromEntries(Object.entries(def.skills).map(([k, l]) => [k, pointsFor(l)])),
         wants: [],
@@ -229,23 +247,25 @@ export class Life {
 
   // ── What the simulation asks ──────────────────────────────────
 
-  trait(a, key) {
-    return (a.life?.traits || []).map((t) => TRAITS[t]?.[key]).filter((v) => v !== undefined);
-  }
-
   /** How much faster or slower this resident's need runs down. */
   decay(a, need) {
-    return this.trait(a, 'decay').reduce((m, d) => m * (d[need] ?? 1), 1);
+    return a.life.nature.decay[need];
   }
 
   /** Extra score for an option: what their personality, mood and wants make of it. */
   pull(a, kind, { stall, person } = {}) {
     if (!a.life) return 0;
     let p = 0;
-    for (const t of this.trait(a, 'pull')) p += (t[kind] || 0) + (stall && kind !== 'work' ? t[stall] || 0 : 0);
-    const m = MOOD_PULL[a.life.mood];
-    if (m) p += (m[kind] || 0) + (stall && kind !== 'work' ? m[stall] || 0 : 0);
-    if (a.life.wants.some((w) => wantPulls(w, kind, stall, person))) p += 9;
+    const nature = a.life.nature.pull;
+    const mood = MOOD_PULL[a.life.mood];
+    p += (nature[kind] || 0) + (stall ? nature[stall] || 0 : 0);
+    if (mood) p += (mood[kind] || 0) + (stall ? mood[stall] || 0 : 0);
+    for (const w of a.life.wants) {
+      if (wantPulls(w, kind, stall, person)) {
+        p += 9;
+        break;
+      }
+    }
     if (kind === 'work' && a.life.wants.some((w) => w.kind === 'serve' || w.kind === 'save')) p += 3;
     if (person && kind === 'chat') p += clamp(this.between(a.id, person), -40, 60) / 12;
     return p;
@@ -253,7 +273,9 @@ export class Life {
 
   /** The need this resident can no longer ignore, if any. */
   breaking(a) {
-    return Object.keys(BREAKING).filter((n) => a.needs[n] < BREAKING[n]).sort((p, q) => a.needs[p] - a.needs[q])[0] || null;
+    let worst = null;
+    for (const n of BREAKING) if (a.needs[n] < BREAKS_AT && (worst === null || a.needs[n] < a.needs[worst])) worst = n;
+    return worst;
   }
 
   /** Who this resident is hoping to talk to or give flowers to, if anyone. */
@@ -369,7 +391,7 @@ export class Life {
   /** Add or renew a feeling. The same key never stacks; it refreshes. */
   feel(a, key, emotion, text, weight, forHours) {
     if (!a.life) return;
-    const soft = EMOTIONS[emotion].good ? 1 : this.trait(a, 'calm').reduce((m, c) => m * c, 1);
+    const soft = EMOTIONS[emotion].good ? 1 : a.life.nature.calm;
     const f = { key, emotion, text, weight: weight * soft, until: this.now() + hours(forHours), at: this.now() };
     const i = a.life.feelings.findIndex((x) => x.key === key);
     if (i >= 0) a.life.feelings[i] = f;
@@ -387,8 +409,7 @@ export class Life {
       if (words[i]) add(need, emotion, words[i], [5, 3, 1.5][i]);
     }
     if (NEEDS.every((k) => n[k] >= 65)) add('content', 'happy', 'Everything is taken care of', 2);
-    const soft = this.trait(a, 'calm').reduce((m, c) => m * c, 1);
-    for (const f of out) if (!EMOTIONS[f.emotion].good) f.weight *= soft;
+    for (const f of out) if (!EMOTIONS[f.emotion].good) f.weight *= a.life.nature.calm;
     return out;
   }
 
@@ -415,7 +436,7 @@ export class Life {
   practise(a, skill, points) {
     if (!a.life || !SKILLS[skill]) return;
     const before = this.level(a, skill);
-    const learn = this.trait(a, 'learn').reduce((m, l) => m * l, 1) * (EMOTIONS[a.life.mood].good ? 1 : 0.8) * (a.life.mood === 'focused' || a.life.mood === 'inspired' ? 1.25 : 1);
+    const learn = a.life.nature.learn * (EMOTIONS[a.life.mood].good ? 1 : 0.8) * (a.life.mood === 'focused' || a.life.mood === 'inspired' ? 1.25 : 1);
     a.life.skills[skill] = Math.min((a.life.skills[skill] || 0) + points * learn, pointsFor(MAX_LEVEL));
     const after = this.level(a, skill);
     if (after <= before) return;
@@ -430,7 +451,7 @@ export class Life {
     if (!a.life || !b.life || a === b || !delta) return;
     const key = pairKey(a.id, b.id);
     const old = this.scores.get(key) || 0;
-    const kind = [...this.trait(a, 'friend'), ...this.trait(b, 'friend')].reduce((s, f) => s + f, 0);
+    const kind = a.life.nature.friend + b.life.nature.friend;
     const shared = a.life.traits.filter((t) => b.life.traits.includes(t)).length;
     const v = clamp(old + delta + (delta > 0 ? Math.max(0, (kind + shared) * Math.min(1, delta / 4)) : Math.min(0, kind)), -100, 100);
     this.scores.set(key, v);
@@ -489,7 +510,7 @@ export class Life {
     };
     for (const s of STALLS) {
       if (s.id === a.def.stall) continue;
-      const pull = this.trait(a, 'pull').reduce((p, t) => p + (t[s.id] || 0), 0);
+      const pull = L.nature.pull[s.id] || 0;
       const missing = Object.entries(s.service.gains).reduce((m, [n, g]) => m + ((100 - a.needs[n]) / 100) * (g / 60), 0);
       const owner = NAME[AGENTS.find((x) => x.stall === s.id).id];
       const text = { barber: 'Get a trim from Dario', chess: 'Beat Kofi at chess', dj: 'Dance to Juno’s set', busker: 'Request a song from Sol', florist: 'Buy somebody flowers' }[s.id] || `Have ${an(s.service.label)} from ${owner}`;
@@ -497,7 +518,7 @@ export class Life {
     }
     const others = this.agents.filter((x) => x !== a);
     const someone = others[Math.floor(this.rand() * others.length)];
-    if (someone) idea(3 + this.trait(a, 'pull').reduce((p, t) => p + (t.chat || 0), 0), { kind: 'talk', target: someone.id, text: `Catch up with ${NAME[someone.id]}` });
+    if (someone) idea(3 + (L.nature.pull.chat || 0), { kind: 'talk', target: someone.id, text: `Catch up with ${NAME[someone.id]}` });
     const almost = others.filter((x) => this.between(a.id, x.id) < FRIENDS_AT && this.between(a.id, x.id) > -10).sort((p, q) => this.between(a.id, q.id) - this.between(a.id, p.id))[0];
     if (almost) idea(2, { kind: 'befriend', target: almost.id, text: `Become friends with ${NAME[almost.id]}` });
     const friend = this.friendsOf(a.id)[0];
@@ -550,7 +571,7 @@ export class Life {
 
   tick(dt) {
     this.since += dt;
-    if (this.since < 1) return;
+    if (this.since < TICK) return;
     const passed = this.since;
     this.since = 0;
     this.fade();

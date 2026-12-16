@@ -39,7 +39,7 @@ export function isWorldAligned(clip) {
   return ['LeftUpLeg', 'RightUpLeg'].every((bone) => {
     const t = clip.tracks.find((x) => x.name === `${bone}.quaternion`);
     if (!t) return false;
-    return quat(t.values).angleTo(quat(CANONICAL_REST_WORLD[bone])) > (2 * Math.PI) / 3;
+    return quat(t.values).angleTo(quat(CANONICAL_REST_WORLD[bone])) > (5 * Math.PI) / 6;
   });
 }
 

@@ -379,8 +379,15 @@ export class CitySim {
   bestOption(a) {
     const options = [];
     const breaking = this.life.breaking(a);
-    const deficit = (gains) =>
-      Object.entries(gains).reduce((s, [n, g]) => s + (g > 0 ? ((100 - a.needs[n]) / 100) ** 2 * Math.min(g, 100 - a.needs[n]) : g * 0.2), 0);
+    const deficit = (gains) => {
+      let sum = 0;
+      for (const n in gains) {
+        const g = gains[n];
+        const short = 100 - a.needs[n];
+        sum += g > 0 ? (short / 100) ** 2 * Math.min(g, short) : g * 0.2;
+      }
+      return sum;
+    };
 
     for (const s of STALLS) {
       if (s.id === a.def.stall) continue;
