@@ -330,6 +330,7 @@ function publicState() {
       balance: fmt(money[a.id].balance),
       yieldEarned: fmt(money[a.id].yield),
       service: stallById[a.stall].service,
+      life: sim.lifeOf(a.id),
     })),
     receipts: receipts.slice(-40),
   };

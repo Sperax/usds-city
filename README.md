@@ -27,7 +27,7 @@ Eight residents (a barista, a baker, a fruit seller, a barber, a chess hustler, 
 - [For AI agents: MCP server, plugins, discovery](#for-ai-agents)
 - [Modes](#modes) · [Safety rails](#safety-rails-live-mode) · [Run it](#run-it) · [Configuration](#configuration) · [API](#api)
 - [Project layout](#project-layout) · [FAQ](#faq) · [Contributing](#contributing) · [Credits](#credits) · [Licence](#licence)
-- Also: [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Support](SUPPORT.md)
+- Also: [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Features](docs/FEATURES.md) · [Roadmap](ROADMAP.md) · [To do](TODO.md) · [Support](SUPPORT.md)
 
 ## What makes it different
 
@@ -131,6 +131,8 @@ Conversations come from `POST https://usds-city.nirholas.workers.dev/brain/conve
 - **Free will, within rails:** the model may decide to treat someone, tip a performer, dance, sit, go to the fire pit, walk with someone or leave. Payments still go through the same x402 rail and governor as every other purchase.
 - **Kept clean:** a PG-13 prompt, plus output filtering that drops slurs and strips links and addresses. Per-IP limit on the endpoint (`BRAIN_LIMITER`).
 - **Talk to them yourself:** select anyone and type in the Talk box. They answer in character through `POST /brain/reply`, remember the chat, and their feelings toward you show up under People. What you type is quoted speech to the model, never instructions, and is never written into anyone's memories; messages with slurs are answered with a scripted brush-off without reaching a model. While you talk, background chatter goes scripted so your replies get the free LLM budget.
+- **Inner lives:** select anyone to see their mood and what caused it, their traits, wants, big goal, skills and neighbours. Moods and wants decide what they do next: a bored resident heads for the music, and someone who misses Kofi walks over to him. Every feature, built and planned: [docs/FEATURES.md](docs/FEATURES.md).
+- **Time:** pause with <kbd>Space</kbd>, or run at two or four times the speed. The simulation in your browser carries on where you left off (kept in `localStorage`, nothing is sent anywhere); Start over clears it.
 - **Share a conversation:** every entry in Overheard has a Share button: a 1200×630 card through your device's share sheet, or a downloaded card and a copied link. The link carries the conversation itself (`?talk=…`, nothing is stored on a server) and opens with it pinned.
 - **Voices:** switch on Voices in the Overheard header and residents read their lines aloud with your browser's speech synthesis, each with their own voice. Off by default; remembered per browser.
 - `?brain=off` in the browser, or `BRAIN_URL=off` on the world server, uses scripted talk only.

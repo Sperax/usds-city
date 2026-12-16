@@ -239,6 +239,9 @@ export function simulate({ hours = 2, seed = 402, startBalance = '5', payInterva
 			sales: ledger[a.id].sold,
 			doing: a.act,
 			needs: Object.fromEntries(NEEDS.map((n) => [n, Math.round(a.needs[n])])),
+			mood: a.life.mood,
+			goal: sim.lifeOf(a.id).goal,
+			friends: sim.lifeOf(a.id).people.filter((p) => p.score >= 20).map((p) => p.id),
 		}));
 		const total = Object.values(ledger).reduce((s, l) => s + l.balance, 0);
 		return {

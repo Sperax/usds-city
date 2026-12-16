@@ -16,7 +16,10 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { fitClip } from './clips.js';
-import { CLIPS, IN_PLACE } from './clip-names.js';
+import { ASLEEP, CLIPS, IN_PLACE, MOOD_IDLE, SLUMP } from './clip-names.js';
+import { canonicalBoneNodesFromObject } from './vendor/three-ws/animation-retarget.js';
+import { paceOf } from '../shared/life.js';
+import { emotionOf } from './life-html.js';
 import { THREE_WS } from '../shared/world.js';
 
 /** Poses on a seat higher than a chair: how far to lift the body, in metres. */
@@ -109,7 +112,7 @@ export class Resident {
       this.group.visible = false;
     } else {
       el.className = 'tag';
-      el.innerHTML = `<b>${info.name}</b><span class="role">${info.role}</span><span class="bal"></span><span class="act"></span>`;
+      el.innerHTML = `<b><i class="mood"></i>${info.name}</b><span class="role">${info.role}</span><span class="bal"></span><span class="act"></span>`;
       el.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         this.onSelect?.(this);
@@ -152,13 +155,16 @@ export class Resident {
     this.group.add(this.holder);
     this.model = model;
     this.mixer = new THREE.AnimationMixer(model);
+    // The bones a mood bends: where the back curls and where the head hangs.
+    const bones = canonicalBoneNodesFromObject(model);
+    this.bend = ['Spine1', 'Neck'].map((b) => bones.get(b)).filter(Boolean).map((node) => ({ node, base: node.quaternion.clone() }));
     this.ready = true;
     this.play(this.anim, 0);
   }
 
   async clipFor(semantic) {
     const entry = CLIPS[semantic] || CLIPS.idle;
-    let name = entry[this.info.gait] || entry.m;
+    let name = (semantic === 'idle' && MOOD_IDLE[this.mood]) || entry[this.info.gait] || entry.m;
     if (Array.isArray(name)) name = name[this.variant % name.length];
     if (this.actions.has(name)) return this.actions.get(name);
     const key = `${this.info.avatar}|${name}`;
@@ -213,6 +219,16 @@ export class Resident {
     this.act = s.act;
     this.state = s.state;
     this.needs = s.needs;
+    if (s.mood && s.mood !== this.mood) {
+      this.mood = s.mood;
+      const dot = this.tagEl.querySelector('.mood');
+      const mood = emotionOf(s.mood);
+      if (dot) {
+        dot.style.background = mood.color;
+        dot.title = mood.label;
+      }
+      if (this.anim === 'idle') this.play('idle', 0.8);
+    }
     this.tagEl.querySelector('.act').textContent = s.act || '';
     if (this.visitor) this.tagEl.classList.toggle('paying', s.state === 'pay');
   }
@@ -236,6 +252,25 @@ export class Resident {
       this.holder.scale.multiplyScalar(k);
       this.floorY *= k;
       this.height = look.height;
+    }
+  }
+
+  /** Play the clip, then lean the body the way its mood does. */
+  pose(dt) {
+    if (!this.mixer) return;
+    // The mixer only writes a bone when its value changes, so last frame's lean is undone first.
+    for (const b of this.bend) b.node.quaternion.copy(b.base);
+    this.mixer.update(dt);
+    const want = this.anim === 'sleep' ? ASLEEP : SLUMP[this.mood] || 0;
+    this.slump = (this.slump || 0) + (want - (this.slump || 0)) * (1 - Math.exp(-dt * 3));
+    const lean = Math.abs(this.slump) > 0.002;
+    if (lean) _side.setFromAxisAngle(_x.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), this.slump);
+    for (const b of this.bend) {
+      b.base.copy(b.node.quaternion);
+      if (!lean) continue;
+      // Turn about the body's own left-right axis, whatever way this rig's bones point.
+      b.node.parent.getWorldQuaternion(_parent);
+      b.node.quaternion.premultiply(_parent).premultiply(_side).premultiply(_parent.invert());
     }
   }
 
@@ -266,7 +301,8 @@ export class Resident {
       this.lift = (this.lift || 0) + (lift - (this.lift || 0)) * (1 - Math.exp(-dt * 8));
       this.holder.position.y = (this.floorY || 0) + this.lift;
     }
-    this.mixer?.update(dt);
+    if (this.current) this.current.timeScale = this.anim === 'walk' ? paceOf(this.mood) : 1;
+    this.pose(dt);
   }
 }
 
@@ -290,6 +326,10 @@ diffuseColor.rgb = uTint * clamp(lum * 2.2, 0.0, 1.6);`);
   material.customProgramCacheKey = () => 'recolor';
   material.needsUpdate = true;
 }
+
+const _x = new THREE.Vector3();
+const _side = new THREE.Quaternion();
+const _parent = new THREE.Quaternion();
 
 let _blob = null;
 function blobMaterial() {

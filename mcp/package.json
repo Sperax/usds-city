@@ -15,12 +15,13 @@
     "shared/brain-client.js",
     "shared/world.js",
     "shared/sim.js",
+    "shared/life.js",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "start": "node server.mjs",
-    "sync": "cp ../shared/world.js ../shared/sim.js ../shared/smalltalk.js ../shared/brain-client.js shared/",
+    "sync": "cp ../shared/world.js ../shared/sim.js ../shared/life.js ../shared/smalltalk.js ../shared/brain-client.js shared/",
     "test": "node --test test/",
     "well-known": "node well-known.mjs",
     "dev": "wrangler dev",

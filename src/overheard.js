@@ -12,7 +12,7 @@ import { decodeTalk, shareTalk } from './share.js';
 import { Voices } from './voices.js';
 
 const CSS = `
-.overheard { position: fixed; left: 502px; bottom: 34px; width: 380px; max-height: 38vh; display: flex; flex-direction: column;
+.overheard { position: fixed; left: 502px; bottom: 92px; width: 380px; max-height: 38vh; display: flex; flex-direction: column;
   background: var(--glass, rgba(14, 12, 16, 0.62)); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
   border: 1px solid var(--line, rgba(255, 255, 255, 0.09)); border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); z-index: 5; }
 .overheard header { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 14px 8px; cursor: pointer; }

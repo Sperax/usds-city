@@ -13,6 +13,7 @@
  * join those lines, pay through their own rail (the host's `visitors.pay`),
  * and walk off again. Without a `visitors` option there are none.
  */
+import { Life, paceOf } from './life.js';
 import {
   AGENTS, BENCHES, FIRE_PIT, GATES, NEEDS, NEED_DECAY, SIM_SECONDS_PER_HOUR, STALLS, WALK_RADIUS, WANDER,
   agentById, servicePoint, stallById, visitorLook, workPoint,
@@ -26,6 +27,8 @@ const VISITOR_PATIENCE = 75;
 const MAX_LINE = 3;
 const COUNTER = 1.45;
 const LINE_GAP = 0.8;
+/** Added to anything that fixes a need that has run out: more than any line of customers is worth. */
+const BREAKING_PULL = 60;
 /** Emotes a conversation may carry, as animation names the client knows. */
 const EMOTE_ANIM = { talk: 'chat', laugh: 'laugh', nod: 'nod', shrug: 'shrug', wave: 'wave', point: 'point', think: 'think', cheer: 'cheer', facepalm: 'facepalm', dance: 'dance', phone: 'phone', sigh: 'sigh' };
 /** How an owner holds themselves at their stall, where it isn't simply standing there. */
@@ -107,6 +110,13 @@ export class CitySim {
       };
     });
     this.byId = Object.fromEntries(this.agents.map((a) => [a.id, a]));
+    this.life = new Life({
+      agents: this.agents,
+      rand: mulberry32(seed ^ 0x11fe),
+      now: () => this.simSeconds,
+      emit: (type, data) => this.emit(type, data),
+      note: (text) => this.note(text),
+    });
     this.owners = Object.fromEntries(this.agents.map((a) => [a.def.stall, a]));
     this.lines = Object.fromEntries(STALLS.map((s) => [s.id, []]));
     this.visitorRail = visitors;
@@ -162,9 +172,10 @@ export class CitySim {
     this.simSeconds += dt;
     const hourDt = dt / SIM_SECONDS_PER_HOUR;
     for (const a of this.agents) {
-      for (const n of NEEDS) a.needs[n] = clamp(a.needs[n] - NEED_DECAY[n] * hourDt, 0, 100);
+      for (const n of NEEDS) a.needs[n] = clamp(a.needs[n] - NEED_DECAY[n] * this.life.decay(a, n) * hourDt, 0, 100);
       this.step(a, dt);
     }
+    this.life.tick(dt);
     if (!this.visitors.length) return;
     for (const v of this.visitors) {
       if (v.active) this.step(v, dt);
@@ -234,7 +245,7 @@ export class CitySim {
       a.target = null;
       return plan ? plan() : (a.state = 'decide');
     }
-    this.move(a, t, d, dt, WALK_SPEED);
+    this.move(a, t, d, dt, WALK_SPEED * (a.life ? paceOf(a.life.mood) : 1));
   }
 
   /** One step toward t (d away): straight at it, pushed sideways around obstacles and away from people. */
@@ -327,9 +338,9 @@ export class CitySim {
     a.act = waiting ? `Running the ${stall.name} (${waiting} in line)` : `Running the ${stall.name}`;
     a.workTime = (a.workTime || 0) + dt;
     // Every few seconds, ask whether something is worth more than staying open.
-    // Nobody walks away from a line.
-    if (!waiting && a.workTime > 20 && Math.floor(a.workTime / 6) !== Math.floor((a.workTime - dt) / 6)) {
-      if (this.bestOption(a).score > this.workValue(a) + 6) {
+    // Nobody walks away from a line, unless they are asleep on their feet or starving.
+    if ((!waiting || this.life.breaking(a)) && a.workTime > 20 && Math.floor(a.workTime / 6) !== Math.floor((a.workTime - dt) / 6)) {
+      if (this.bestOption(a).score > this.workValue(a) + 3) {
         a.workTime = 0;
         a.state = 'decide';
         a.act = 'Closing up for a moment';
@@ -337,9 +348,10 @@ export class CitySim {
     }
   }
 
-  /** How much a resident wants to be at their stall: more when money is short. */
+  /** How much a resident wants to be at their stall: more when money is short, less when they are down or have been at it for hours. */
   workValue(a) {
-    return 22 + (a.balance < 2 ? 18 : a.balance < 4 ? 8 : 0) + this.lines[a.def.stall].length * 14;
+    return 22 + (a.balance < 2 ? 18 : a.balance < 4 ? 8 : 0) + this.lines[a.def.stall].length * 14 + this.life.pull(a, 'work')
+      - Math.min(12, ((a.workTime || 0) / SIM_SECONDS_PER_HOUR) * 5);
   }
 
   // ── Decisions ─────────────────────────────────────────────────
@@ -366,6 +378,7 @@ export class CitySim {
   /** Score everything a resident could do right now and return the best. */
   bestOption(a) {
     const options = [];
+    const breaking = this.life.breaking(a);
     const deficit = (gains) =>
       Object.entries(gains).reduce((s, [n, g]) => s + (g > 0 ? ((100 - a.needs[n]) / 100) ** 2 * Math.min(g, 100 - a.needs[n]) : g * 0.2), 0);
 
@@ -377,23 +390,27 @@ export class CitySim {
       const gate = this.canPay(a, price, 'plan');
       if (!gate.ok) continue;
       const value = deficit(s.service.gains);
-      const score = value * 1.15 - price * 40 - dist(a, s) * 0.35;
+      const score = value * 1.15 - price * 40 - dist(a, s) * 0.35 + this.life.pull(a, 'buy', { stall: s.id }) + (s.service.gains[breaking] > 0 ? BREAKING_PULL : 0);
       options.push({ score, run: () => this.buy(a, s) });
     }
 
     const bench = BENCHES.filter((b) => !this.agents.some((x) => x !== a && x.seat === b.id))
       .sort((p, q) => dist(a, p) - dist(a, q))[0];
-    if (bench) options.push({ score: deficit({ energy: 30 }) * 0.9 - dist(a, bench) * 0.3, run: () => this.sit(a, bench) });
+    if (bench) options.push({ score: deficit({ energy: 30 }) * 0.9 - dist(a, bench) * 0.3 + this.life.pull(a, 'sit') + (breaking === 'energy' ? BREAKING_PULL * 1.5 : 0), run: () => (breaking === 'energy' ? this.nap(a, bench) : this.sit(a, bench)) });
 
-    const friend = this.people.find((x) => x !== a && !x.player && (x.state === 'watch' || x.state === 'pause') && !x.partner && !x.stall && !x.leaving && dist(a, x) < 9);
-    if (friend) options.push({ score: deficit({ social: 26, fun: 6 }) * (this.converse ? 1.8 : 0.95) + (this.converse ? 5 : 0) - dist(a, friend) * 0.25, run: () => this.chat(a, friend) });
+    const free = (x) => x && x !== a && !x.player && (x.state === 'watch' || x.state === 'pause') && !x.partner && !x.stall && !x.leaving;
+    // Someone they have been meaning to talk to is worth crossing the square for, even to their (quiet) stall.
+    const wanted = this.byId[this.life.wantsPerson(a, 'talk') || this.life.wantsPerson(a, 'befriend')];
+    const quiet = (x) => x?.state === 'work' && !x.customer && !this.lines[x.def.stall].length;
+    const friend = free(wanted) || quiet(wanted) ? wanted : this.people.find((x) => free(x) && dist(a, x) < 9);
+    if (friend) options.push({ score: deficit({ social: 26, fun: 6 }) * (this.converse ? 1.8 : 0.95) + (this.converse ? 5 : 0) - dist(a, friend) * 0.25 + this.life.pull(a, 'chat', { person: friend.id }), run: () => this.chat(a, friend) });
 
-    options.push({ score: deficit({ social: 12, fun: 6 }) * 0.7 - dist(a, FIRE_PIT) * 0.2, run: () => this.firePit(a) });
+    options.push({ score: deficit({ social: 12, fun: 6 }) * 0.7 - dist(a, FIRE_PIT) * 0.2 + this.life.pull(a, 'fire'), run: () => this.firePit(a) });
 
     const show = ['dj', 'busker'].map((id) => stallById[id]).find((s) => this.agents.some((x) => x.def.stall === s.id && x.state === 'work'));
-    if (show) options.push({ score: deficit({ fun: 14 }) * 0.8 - dist(a, show) * 0.25, run: () => this.watch(a, show) });
+    if (show) options.push({ score: deficit({ fun: 14 }) * 0.8 - dist(a, show) * 0.25 + this.life.pull(a, 'watch', { stall: show.id }), run: () => this.watch(a, show) });
 
-    options.push({ score: 2 + this.rand() * 4, run: () => this.wander(a) });
+    options.push({ score: 2 + this.rand() * 4 + this.life.pull(a, 'wander'), run: () => this.wander(a) });
 
     for (const o of options) o.score += this.rand() * 3;
     options.sort((p, q) => q.score - p.score);
@@ -408,8 +425,27 @@ export class CitySim {
       a.ry = bench.face;
       this.wait(a, 'sit', 25 + this.rand() * 25, 'sit', 'Resting on a bench',
         (dt) => (a.needs.energy = clamp(a.needs.energy + dt * 1.1, 0, 100)),
-        () => (a.seat = null));
+        () => {
+          a.seat = null;
+          this.life.did(a, 'rest');
+        });
     }, 'Looking for a seat');
+  }
+
+  /** Too tired to stand: sleep it off on a bench. */
+  nap(a, bench) {
+    a.seat = bench.id;
+    this.goTo(a, bench, () => {
+      a.ry = bench.face;
+      this.emit('life', { who: a.id, kind: 'nap', text: `${a.def.name} fell asleep on a bench` });
+      this.note(`${a.def.name} fell asleep on a bench`);
+      this.wait(a, 'sit', 70, 'sleep', 'Fast asleep on a bench',
+        (dt) => (a.needs.energy = clamp(a.needs.energy + dt, 0, 100)),
+        () => {
+          a.seat = null;
+          this.life.did(a, 'nap');
+        });
+    }, 'Barely awake, looking for a bench');
   }
 
   chat(a, b) {
@@ -424,7 +460,11 @@ export class CitySim {
       x.ry = yawTo(x, y);
       this.wait(x, 'chat', secs, 'chat', `Talking with ${y.def.name}`,
         (dt) => (x.needs.social = clamp(x.needs.social + dt * 1.4, 0, 100)),
-        () => (x.partner = null));
+        () => {
+          x.partner = null;
+          // With a conversation writer, what was said decides how it went (see talk()).
+          if (x === a && !this.converse) this.life.talked(a, b, 3);
+        });
     };
     this.goTo(a, pa, () => talk(a, b), `Going over to ${b.def.name}`);
     b.state = 'pause';
@@ -454,6 +494,8 @@ export class CitySim {
       recent: this.recent.slice(-3),
       stalls: STALLS.filter((st) => this.owners[st.id]?.state === 'work').map((st) => `${st.service.label} ${st.service.price} USDs at ${this.owners[st.id].def.name}'s ${st.name}`),
     };
+    // Between residents the simulation keeps the score, and the writer is told where it stands.
+    if (a.life && b.life) ctx.affinity = Math.round(this.life.between(a.id, b.id));
     // A visitor's slot may go to someone new before the reply lands: then it is not theirs to say.
     const gens = [a.gen, b.gen];
     const same = () => a.gen === gens[0] && b.gen === gens[1] && (!a.visitor || a.active) && (!b.visitor || b.active);
@@ -466,6 +508,7 @@ export class CitySim {
         const clean = lines.map((l) => ({ speaker: String(l.speaker), text: l.text.slice(0, 240), emote: l.emote ? String(l.emote) : undefined }));
         const { lines: _l, ...extra } = res;
         this.emit('talk', { ...extra, a: a.id, b: b.id, lines: clean });
+        this.life.talked(a, b, Number.isFinite(res.delta) ? clamp(res.delta, -10, 10) : 3);
         // Pace: about 1.2 s + 0.06 s a character per line, as the speech bubbles show them.
         let at = 0;
         const script = clean.map((l) => {
@@ -599,6 +642,7 @@ export class CitySim {
       (r) => {
         this.emit('pay:ok', { ...base, ...r });
         this.note(`${a.def.name} tipped ${target.def.name}`);
+        this.life.tipped(a, target);
         if (!a.player) this.wait(a, 'pause', 3, 'cheer', `Tipped ${target.def.name}`);
       },
       (err) => {
@@ -617,7 +661,8 @@ export class CitySim {
         (dt) => {
           a.needs.social = clamp(a.needs.social + dt * 0.5, 0, 100);
           a.needs.fun = clamp(a.needs.fun + dt * 0.2, 0, 100);
-        });
+        },
+        () => this.life.did(a, 'fire'));
     }, 'Walking to the fire pit');
   }
 
@@ -627,14 +672,15 @@ export class CitySim {
     this.goTo(a, p, () => {
       a.ry = yawTo(a, stall);
       this.wait(a, 'watch', 16 + this.rand() * 12, stall.id === 'dj' ? 'groove' : 'idle', `Watching the ${stall.name}`,
-        (dt) => (a.needs.fun = clamp(a.needs.fun + dt * 0.45, 0, 100)));
+        (dt) => (a.needs.fun = clamp(a.needs.fun + dt * 0.45, 0, 100)),
+        () => this.life.did(a, 'watch', stall.id));
     }, `Drifting toward the ${stall.name}`);
   }
 
   wander(a) {
     const [x, z] = WANDER[Math.floor(this.rand() * WANDER.length)];
     this.goTo(a, { x: x + this.rand() - 0.5, z: z + this.rand() - 0.5 }, () => {
-      this.wait(a, 'pause', 4 + this.rand() * 6, 'idle', 'Looking around');
+      this.wait(a, 'pause', 4 + this.rand() * 6, 'idle', 'Looking around', null, () => this.life.did(a, 'walk'));
     }, 'Taking a walk');
   }
 
@@ -709,6 +755,7 @@ export class CitySim {
     const patience = a.visitor ? VISITOR_PATIENCE : QUEUE_PATIENCE;
     const giveUp = () => {
       this.release(a);
+      this.life.gaveUp(a, stall);
       this.wait(a, 'pause', 3, 'shrug', 'Gave up waiting');
     };
 
@@ -786,6 +833,7 @@ export class CitySim {
       (err) => {
         this.emit('pay:fail', { buyer: a.id, seller: owner.id, stall: stall.id, service: stall.service.id, price: stall.service.price, ...who, error: String(err?.message || err).slice(0, 200) });
         this.release(a);
+        this.life.couldNotPay(a);
         this.wait(a, 'pause', 4, 'shrug', 'Payment did not go through');
       },
     );
@@ -869,13 +917,16 @@ export class CitySim {
   serve(a, owner, stall) {
     const svc = stall.service;
     this.note(`${a.def.name} bought a ${svc.label.toLowerCase()} from ${owner.def.name}`);
+    // Better hands make a better coffee: the service does more for the buyer. The price never changes.
+    const quality = this.life.quality(owner);
+    this.life.bought(a, owner, stall);
     // Some purchases come with small talk at the counter.
     if (this.converse && this.rand() < 0.3) this.talk(a, owner, { counter: true });
     const treatFor = a.treatFor ? this.person(a.treatFor) : null;
     a.treatFor = null;
     if (treatFor) return this.deliver(a, owner, stall, treatFor);
     const apply = () => {
-      for (const [n, g] of Object.entries(svc.gains)) a.needs[n] = clamp(a.needs[n] + g, 0, 100);
+      for (const [n, g] of Object.entries(svc.gains)) a.needs[n] = clamp(a.needs[n] + (g > 0 ? g * quality : g), 0, 100);
     };
     owner.act = `Serving ${a.def.name}: ${svc.label} (paid)`;
     owner.anim = SERVING[stall.id] || 'serve';
@@ -910,7 +961,8 @@ export class CitySim {
     }
     if (svc.use === 'gift') {
       finish();
-      const friend = this.agents
+      const meant = this.byId[this.life.wantsPerson(a, 'give')];
+      const friend = meant && !meant.partner ? meant : this.agents
         .filter((x) => x !== a && !x.partner)
         .sort((p, q) => p.needs.social - q.needs.social)[0];
       if (!friend) {
@@ -923,6 +975,7 @@ export class CitySim {
         apply();
         friend.needs.social = clamp(friend.needs.social + 25, 0, 100);
         this.emit('gift', { from: a.id, to: friend.id });
+        this.life.gave(a, friend, 'bouquet');
         this.wait(a, 'pause', 4, 'wave', `Gave ${friend.def.name} a bouquet`);
       }, `Taking flowers to ${friend.def.name}`);
     }
@@ -953,6 +1006,7 @@ export class CitySim {
       a.ry = yawTo(a, to);
       if (to.needs) for (const [n, g] of Object.entries(svc.gains)) to.needs[n] = clamp((to.needs[n] ?? 50) + g, 0, 100);
       this.emit('treat', { from: a.id, to: to.id, service: svc.id, label: svc.label, price: svc.price, fromName: a.def.name, toName: to.def.name });
+      this.life.gave(a, to, svc.label.toLowerCase());
       this.note(`${a.def.name} treated ${to.def.name} to a ${svc.label.toLowerCase()}`);
       this.wait(a, 'pause', 4, 'wave', `Gave ${to.def.name} a ${svc.label.toLowerCase()}`);
     }, `Taking a ${svc.label.toLowerCase()} to ${to.def.name}`);
@@ -1015,6 +1069,7 @@ export class CitySim {
         p.paying = false;
         this.emit('pay:ok', { ...base, ...r });
         this.note(`${p.def.name} bought a ${stall.service.label.toLowerCase()} from ${owner.def.name}`);
+        this.life.bought(p, owner, stall);
         if (this.converse && this.rand() < 0.5) this.talk(p, owner, { counter: true });
         owner.act = `Serving ${p.def.name}: ${stall.service.label} (paid)`;
         owner.anim = SERVING[stall.id] || 'serve';
@@ -1172,6 +1227,7 @@ export class CitySim {
       a.followId = null;
       a.ry = yawTo(a, p);
       this.emit('treat', { from: a.id, to: 'you', service: dv.service, label: dv.label, price: dv.price, fromName: a.def.name, toName: p.def.name });
+      this.life.gave(a, p, dv.label.toLowerCase());
       this.note(`${a.def.name} treated ${p.def.name} to a ${dv.label.toLowerCase()}`);
       return this.wait(a, 'pause', 4, 'wave', `Gave ${p.def.name} a ${dv.label.toLowerCase()}`);
     }
@@ -1183,6 +1239,27 @@ export class CitySim {
       a.anim = 'idle';
       a.ry = turn(a.ry, yawTo(a, p), dt * 5);
     }
+  }
+
+  // ── Saves and views ───────────────────────────────────────────
+
+  /** One resident's traits, mood, wants, goal, skills and friends, for a panel or an API. */
+  lifeOf(id) {
+    const a = this.byId[id];
+    return a ? this.life.view(a) : null;
+  }
+
+  /** What a host should keep to carry the residents' lives on later. Balances belong to the host. */
+  save() {
+    return { v: 1, simSeconds: Math.round(this.simSeconds), life: this.life.save() };
+  }
+
+  /** Carry on from save(). Returns false, changing nothing, when it isn't one. */
+  load(data) {
+    if (data?.v !== 1 || !Number.isFinite(data.simSeconds) || data.simSeconds < 0 || data.simSeconds > 1e9) return false;
+    this.simSeconds = data.simSeconds;
+    this.life.load(data.life);
+    return true;
   }
 
   // ── Wire format ───────────────────────────────────────────────
@@ -1198,6 +1275,7 @@ export class CitySim {
         anim: a.anim,
         act: a.act,
         state: a.state,
+        mood: a.life.mood,
         needs: Object.fromEntries(NEEDS.map((n) => [n, Math.round(a.needs[n])])),
       })),
       ...(this.visitors.length && {

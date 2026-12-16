@@ -10,13 +10,14 @@ USDs City: a three.js city square where eight AI residents run stalls and pay ea
 
 - `shared/world.js`: stalls, residents, services, prices (decimal USDs strings), need decay. Shared by server and browser.
 - `shared/sim.js`: `CitySim`, a seeded, deterministic state machine. It never touches the chain: it calls `canPay(agent, price, phase)` and `pay(buyer, seller, service)` hooks that the host supplies.
+- `shared/life.js`: `Life`, the residents' inner lives (traits, moods, skills, friendships, wants, goals). `CitySim` reports what happened (`bought`, `talked`, `gave`…) and asks `pull()` for bonuses on the options it scores. It must never start a payment or change a price. `CitySim.save()`/`load()` carry it between visits; treat a save as untrusted input.
 - `server/index.mjs`: wallets, governor (rate, daily cap, gas floor, kill switch), yield ledger, HTTP + WebSocket (spectator caps, heartbeats), graceful shutdown.
 - `server/config.mjs`: every environment variable, validated at startup; the server refuses to start on a bad value. Add new settings here and in `.env.example`.
 - `server/networks.mjs`: live networks. `arbitrum` (USDs via Permit2) and `arbitrum-sepolia` (test USDC via EIP-3009, for proving settlement without real money). Live mode checks the RPC's chain id against it.
 - `server/receipts.mjs`: the receipt log; today's count comes from the whole file so restarts keep the daily cap.
 - `server/x402.mjs`: each resident's paid route (`@x402/hono` middleware) and each resident's x402 buyer client.
 - `server/usds.mjs`: USDs pricing (Permit2, no EIP-712 domain in `extra`), credits-based yield accounting, realised APR from `TotalSupplyUpdated`.
-- `src/`: client. `scene.js` (renderer, HDRI, grounded photo backdrop, paving, post), `props.js` (CC0 props per stall), `residents.js` (three.ws avatars, retargeted clips, recolouring), `fx.js`, `hud.js` (rendering through `hud-html.js`, which escapes and validates everything a world server sends, because `?server=` can name any server), `net.js`.
+- `src/`: client. `scene.js` (renderer, HDRI, grounded photo backdrop, paving, post), `props.js` (CC0 props per stall), `residents.js` (three.ws avatars, recolouring, blending), `clips.js` (fits a clip to a body: always pass the avatar as loaded, never one that is animating), `clip-names.js` (which clip plays what), `life-html.js` + `life-panel.js` (mood, wants, goal and skills in the detail panel), `time-controls.js` (pause and speed, offline only), `fx.js`, `hud.js` (rendering through `hud-html.js`, which escapes and validates everything a world server sends, because `?server=` can name any server), `net.js`.
 - `src/vendor/three-ws/`: copied unchanged from nirholas/three.ws. Do not edit here; fix upstream and re-copy.
 - `mcp/`: the MCP server (npm `@nirholas/usds-city-mcp`) built on `@nirholas/agent-api-kit`. `definition.mjs` holds the tools, `city.mjs` the logic (world catalogue, headless sim, x402 terms, raw JSON-RPC reads of USDs on Arbitrum), `server.mjs` serves stdio, `worker.mjs` + `wrangler.jsonc` the hosted Worker. `mcp/shared/` is a copy of `shared/`: run `npm run sync` in `mcp/` after changing the world or the sim (a test catches drift).
 - Brain: `mcp/brain.mjs` (prompt, providers, output cleaning; served at `/brain/converse` and `/brain/reply` by `mcp/worker.mjs`), `shared/brain-client.js` (converse hook for CitySim, plus `reply()` when someone talks to a resident: memories, affinity, pacing, fallback), `shared/smalltalk.js` (scripted talk). Client: `src/bubbles.js`, `src/overheard.js` (log, share, voices toggle), `src/mind.js` (thoughts, relationships, talk box), `src/share.js` (share links and card), `src/voices.js` (Web Speech), `src/nightlife.js`. Never put what a visitor types into memories or other prompts.
@@ -38,6 +39,7 @@ npm run dev              # Vite on :5173; proxies /ws and /api to :8402
 npm run server:sim       # world server, simulated payments
 npm run build            # dist/: index + about pages, llms.txt, llms-full.txt, .well-known/llms.txt, AGENTS.md, SKILL.md
 cd mcp && npm test       # MCP stdio end-to-end; USDS_CITY_LIVE_TESTS=1 adds Arbitrum reads
+npm run check:poses      # measure every clip on every avatar, with the live files from three.ws
 npm run props            # re-download and pack CC0 assets (FORCE=1 to repack)
 ```
 
@@ -53,6 +55,7 @@ npm run props            # re-download and pack CC0 assets (FORCE=1 to repack)
 - Keep every MCP tool read-only. Never add a tool that signs or sends a payment.
 - When prices, residents or tools change, update `about/index.html`, `llms.txt`, the README tables and `public/.well-known/mcp/server-card.json` together, and bump versions in `mcp/package.json`, `server.json` and the plugin manifests together.
 - Never render server or model text with `innerHTML` unless it goes through an escaping helper; never build a CSS selector from server data.
+- `docs/FEATURES.md` lists every life-simulation feature. When you build one, update its mark there, tick it in `TODO.md` and keep `ROADMAP.md` in step.
 - Every fix gets a regression test. Record notable changes in `CHANGELOG.md` under Unreleased.
 - `README.zh-CN.md` and `README.es.md` translate the intro, Try it, Run it and Modes. When those parts of `README.md` change, change them too; never drop the notice that the demo is simulated and live mode has not settled a real payment.
 - Commit as `nirholas <22895867+nirholas@users.noreply.github.com>`.

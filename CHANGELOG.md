@@ -7,12 +7,28 @@ and both use [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Residents have inner lives (`shared/life.js`): sixteen traits, fourteen moods with causes and timers, ten skills that grow with practice, friendships from rivals to best friends, small wants and one big goal each. All of it steers what they choose to do; none of it changes a price or starts a payment.
+- Select a resident to see their mood and why, traits, wants, goal, skills and neighbours. Name tags carry a mood dot and roster cards a mood face. Big moments appear in Overheard and come up in conversations.
+- Moods show: tired and sad residents walk slower and slump, confident ones stand tall. When energy or food runs out they drop everything to nap on a bench or go and eat, even with customers waiting. Friends who never meet slowly drift apart.
+- Pause (Space), double and four-times speed for the offline simulation.
+- The offline simulation carries on where you left off: moods, skills, friendships and simulated balances are kept in this browser's `localStorage`. Start over clears them; `?fresh=1` ignores them.
+- `npm run check:poses`: measures every animation on every body with the real files from three.ws and fails on a broken pose.
+- `docs/FEATURES.md` (every life-simulation feature and its status) and `TODO.md`.
+- World server: each resident in `/api/state` has a `life` object, and snapshots carry their `mood`. MCP `simulate_city` reports each resident's mood, goal and friends.
 - HUD: the x402 rail counts down to the next payment slot every second instead of every state message, and the offline simulation shows its wait too (#6).
 - `npm run doctor`: checks the Node version, the installs in the root and `mcp/`, the key file's mode, the configuration and, in live mode, that the facilitator answers. Prints a fix for each failure (#7).
 - Keyboard: `[` and `]` (or `k` and `j`) select and follow the previous or next resident (#8).
 - Tests for the scripted small talk: known speakers, nothing empty, same seed gives the same talk (#9).
 - ESLint (`npm run lint`), run in CI (#10).
 - README in Simplified Chinese and Spanish (#11).
+
+### Changed
+- Residents take more breaks: a long shift makes everything else look better.
+
+### Fixed
+- Avatars no longer twist, float or fold their legs overhead. Clips were fitted against the moving model, which baked the pose of the moment into every clip after the first; they are now fitted against the avatar's rest pose. Clips authored on a world-aligned rig are converted first, seated clips keep their seat height, and nobody drifts off the spot the simulation put them on.
+- Benches, the barber's chair and the chess chairs match the height of a seated body, and the chess hustler sits at the table instead of standing in the chair.
+- HUD: receipt rows stay on one line (each name and arrow was taking a column of its own), the Play button no longer covers the last Overheard entry, and the resident panel fills in as soon as someone is selected.
 
 ## [0.2.0] - 2026-12-15 (MCP server 1.2.0)
 

@@ -9,6 +9,8 @@ import { connect } from './net.js';
 import { Bubbles } from './bubbles.js';
 import { Overheard } from './overheard.js';
 import { Mind } from './mind.js';
+import { LifePanel } from './life-panel.js';
+import { addTimeControls } from './time-controls.js';
 import { addNightlife } from './nightlife.js';
 import { Player } from './player.js';
 import { AGENTS, visitorLook } from '../shared/world.js';
@@ -31,6 +33,8 @@ const VISITORS = (() => {
 })();
 let fire = null;
 let follow = null;
+/** How fast time runs: 0 is paused. Only the offline simulation can change it. */
+let speed = 1;
 
 function select(id) {
   hud.select(id);
@@ -38,6 +42,14 @@ function select(id) {
   for (const r of residents.values()) r.ring.visible = r.info.id === id;
   for (const v of visitors.values()) v.ring.visible = v.info.id === id;
   player?.onSelected(id);
+  drawPanels();
+}
+
+/** Cards, the resident panel and what is on their mind. */
+function drawPanels() {
+  hud.tick(snapById);
+  lifePanel.render(hud.selected);
+  mind.render(hud.selected);
 }
 
 // ── Conversations and nightlife: speech bubbles, the Overheard log, the mind panel ──
@@ -59,10 +71,17 @@ const mind = new Mind({
     const m = /^(\d\d):(\d\d)$/.exec(document.getElementById('stat-clock')?.textContent || '');
     return m ? Number(m[1]) + Number(m[2]) / 60 : null;
   },
+  hasLife: (id) => Boolean(hud.state?.agents.find((a) => a.id === id)?.life),
   onExchange: (id, said, r) => {
     bubbles.say(id, r.text);
     overheard.chat(id, said, r);
   },
+});
+// Created after the mind panel, so it sits right below the needs.
+const lifePanel = new LifePanel({
+  lifeOf: (id) => hud.state?.agents.find((a) => a.id === id)?.life || null,
+  nameOf,
+  onSelect: (id) => select(id),
 });
 let night = null;
 hud.visitorInfo = (id) => visitors.get(id)?.info;
@@ -74,6 +93,11 @@ function conversationEvent(e) {
     bubbles.play(e);
   } else if (e.type === 'treat') overheard.note(`${e.fromName || nameOf(e.from)} treated ${e.toName || nameOf(e.to)} to ${e.label}${e.price ? ` (${e.price} USDs)` : ''}`);
   else if (e.type === 'gift') overheard.note(`${nameOf(e.from)} gave ${nameOf(e.to)} a bouquet`);
+  else if (e.type === 'life') {
+    // Wishes come true often; the log keeps to the bigger news.
+    if (e.kind !== 'want') overheard.note(String(e.text));
+    mind.brain?.note?.(String(e.text), [e.who]);
+  }
 }
 // ── end conversations and nightlife ──
 // ── Play mode: walk the square as your own three.ws avatar and give people orders ──
@@ -118,6 +142,7 @@ async function boot() {
     onState: (state) => hud.setState(state),
     onBrain: (brain) => mind.setBrain(brain),
     onSim: (sim, opts) => player.attach(sim, opts),
+    onTime: (time) => addTimeControls(document.querySelector('.brand'), time, (n) => (speed = n)),
     onEvent(e) {
       hud.event(e);
       conversationEvent(e);
@@ -203,8 +228,10 @@ function frame() {
   clock.update();
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.getElapsed();
-  for (const r of residents.values()) r.update(dt);
-  for (const v of visitors.values()) if (v.group.visible) v.update(dt);
+  // Bodies keep up with the clock; past a point they only need to look quick, not move in jumps.
+  const bodyDt = Math.min(dt * speed, 0.2);
+  for (const r of residents.values()) r.update(bodyDt);
+  for (const v of visitors.values()) if (v.group.visible) v.update(bodyDt);
   fire?.userData.update?.(t);
   night?.update(t);
   bubbles.update(dt);
@@ -220,8 +247,7 @@ function frame() {
   hudTimer += dt;
   if (hudTimer > 0.1) {
     hudTimer = 0;
-    hud.tick(snapById);
-    mind.render(hud.selected);
+    drawPanels();
   }
   requestAnimationFrame(frame);
 }

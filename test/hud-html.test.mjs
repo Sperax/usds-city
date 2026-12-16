@@ -18,6 +18,12 @@ test('receipt rows escape every server-supplied field', () => {
   assert.match(html, /unverifiable/);
 });
 
+test('a receipt row is four cells: who, what, how much, status', () => {
+  const html = receiptHtml({ ok: true, tx: null, buyer: 'v1', buyerName: 'Ava', visitor: true, seller: 'mara', label: 'Espresso', price: '0.05' }, { mara: 'Mara' });
+  const cells = html.replace(/<span class="who">.*?<\/b><\/span>/, '<who/>');
+  assert.match(cells, /^<who\/><span class="what">[^<]*<\/span><span class="amt">[^<]*<\/span><span class="st sim">[^<]*<\/span>$/);
+});
+
 test('a failed receipt escapes its error into the title attribute', () => {
   const html = receiptHtml({ ok: false, error: `x" onmouseover="alert(1)`, buyer: 'a', seller: 'b' });
   assert.doesNotMatch(html, /" onmouseover="/);

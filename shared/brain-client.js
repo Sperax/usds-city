@@ -159,6 +159,8 @@ export function createBrain(opts = {}) {
     track(b);
     const gens = [genOf(a), genOf(b)];
     const key = pairKey(a.id, b.id);
+    // A host that keeps score itself (the simulation, for residents) says where the pair stands.
+    if (Number.isFinite(ctx.affinity)) affinity.set(key, ctx.affinity);
     const body = {
       a: person(a),
       b: person(b),
@@ -176,14 +178,15 @@ export function createBrain(opts = {}) {
       stats.scripted++;
     }
     stats.source = conv.source || 'llm';
-    const result = (aff) => ({ topic: conv.topic, lines: conv.lines, intents: conv.intents || [], thoughts: conv.thoughts || {}, affinity: aff, source: conv.source || 'llm' });
+    const delta = Number(conv.affinity) || 0;
+    const result = (aff) => ({ delta, topic: conv.topic, lines: conv.lines, intents: conv.intents || [], thoughts: conv.thoughts || {}, affinity: aff, source: conv.source || 'llm' });
 
     // Someone left while the LLM was writing (their slot may already hold the next visitor):
     // the talk never happened, so nobody remembers it.
     if (genOf(a) !== gens[0] || genOf(b) !== gens[1]) return result(affinity.get(key) || 0);
 
     // Remember it on both sides, and let the pair's feelings move.
-    const aff = Math.max(-100, Math.min(100, (affinity.get(key) || 0) + (Number(conv.affinity) || 0)));
+    const aff = Math.max(-100, Math.min(100, (affinity.get(key) || 0) + delta));
     affinity.set(key, aff);
     const last = (id) => conv.lines.filter((l) => l.speaker === id).at(-1)?.text;
     remember(a.id, `Talked with ${body.b.name} about ${conv.topic}${last(b.id) ? `; ${body.b.name} said "${last(b.id)}"` : ''}`);

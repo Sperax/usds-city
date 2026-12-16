@@ -7,6 +7,7 @@
  * drawn ticking at the live APR and labelled as accruing. Simulations say so.
  */
 import { NEEDS } from '../shared/world.js';
+import { emotionOf } from './life-html.js';
 import { chainLinks, detailHtml, esc, num, receiptHtml } from './hud-html.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -165,7 +166,7 @@ export class Hud {
       el.className = 'card';
       el.dataset.id = a.id;
       el.innerHTML = `
-        <div class="card-top"><b>${esc(a.name)}</b><span>${esc(a.role)}</span></div>
+        <div class="card-top"><b>${esc(a.name)}</b><em class="mood-face"></em><span>${esc(a.role)}</span></div>
         <div class="money"><span class="bal">—</span><span class="unit">USDs</span></div>
         <div class="yield"><span class="y">—</span></div>
         <div class="needs">${NEEDS.map((n) => `<i data-n="${n}" title="${n}"><u></u></i>`).join('')}</div>
@@ -205,6 +206,12 @@ export class Hud {
           const u = card.querySelector(`i[data-n="${n}"] u`);
           u.style.width = `${v}%`;
           u.className = v < 25 ? 'low' : v < 50 ? 'mid' : '';
+        }
+        const mood = emotionOf(snap.mood);
+        const face = card.querySelector('.mood-face');
+        if (snap.mood && face.textContent !== mood.icon) {
+          face.textContent = mood.icon;
+          face.title = mood.label;
         }
         card.querySelector('.doing').textContent = snap.act || '';
         card.classList.toggle('paying', snap.state === 'pay');

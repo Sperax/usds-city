@@ -58,6 +58,27 @@ export function connect(handlers) {
   };
 }
 
+const SAVE = 'usds-city:world';
+
+/** localStorage may be blocked or full: then the square simply starts afresh each time. */
+function readSave() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE) || 'null');
+    return v && typeof v === 'object' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSave(v) {
+  try {
+    if (v) localStorage.setItem(SAVE, JSON.stringify(v));
+    else localStorage.removeItem(SAVE);
+  } catch {
+    /* nothing to do: see readSave() */
+  }
+}
+
 function startOffline(handlers) {
   handlers._offline = true;
   const START = 5;
@@ -67,26 +88,27 @@ function startOffline(handlers) {
   const receipts = [];
   let residentPays = 0;
   let visitorPays = 0;
-  let lastPay = -1e9;
+  let lastPay = -1e9; // in simulation seconds, so the slot keeps pace with the clock's speed
+  let speed = 1;
   let inFlight = false;
 
   /** Why the next payment has to wait, or null when the slot is open. */
   const slotWait = () => {
-    const wait = INTERVAL - (performance.now() - lastPay) / 1000;
+    const wait = (INTERVAL - (sim.simSeconds - lastPay)) / (speed || 1);
     return wait > 0 ? `next payment slot in ${Math.ceil(wait)}s` : null;
   };
 
   const state = () => ({
     mode: 'offline',
     note: `No world server reachable: this browser is running the simulation itself. No real money moves.${VISITORS ? ' Visitors walk in with simulated USDs and shop at the stalls.' : ''}`,
-    payIntervalS: INTERVAL,
+    payIntervalS: INTERVAL / (speed || 1),
     paymentsToday: residentPays,
     visitorPaymentsToday: visitorPays,
-    governor: inFlight ? 'another payment is settling' : slotWait(),
+    governor: speed === 0 ? 'paused' : inFlight ? 'another payment is settling' : slotWait(),
     chain: { apr: null },
     agents: AGENTS.map((a) => ({
       id: a.id, name: a.name, role: a.role, stall: a.stall, avatar: a.avatar, gait: a.gait, address: null,
-      balance: balances[a.id].toFixed(6), yieldEarned: '0', service: stallById[a.stall].service,
+      balance: balances[a.id].toFixed(6), yieldEarned: '0', service: stallById[a.stall].service, life: sim.lifeOf(a.id),
     })),
     receipts: receipts.slice(-40),
   });
@@ -106,8 +128,8 @@ function startOffline(handlers) {
     },
     pay: async (buyer, seller, svc) => {
       inFlight = true;
-      lastPay = performance.now();
-      await new Promise((r) => setTimeout(r, 1800 + Math.random() * 1400));
+      lastPay = sim.simSeconds;
+      await new Promise((r) => setTimeout(r, (1800 + Math.random() * 1400) / (speed || 1)));
       const p = Number(svc.price);
       balances[buyer.id] -= p;
       balances[seller.id] += p;
@@ -123,7 +145,7 @@ function startOffline(handlers) {
       count: VISITORS,
       canPay: (v, price) => (v.balance >= price ? { ok: true } : { ok: false, reason: 'out of USDs' }),
       pay: async (v, seller, svc) => {
-        await new Promise((r) => setTimeout(r, 1200 + Math.random() * 1200));
+        await new Promise((r) => setTimeout(r, (1200 + Math.random() * 1200) / (speed || 1)));
         const p = Number(svc.price);
         v.balance -= p;
         balances[seller.id] += p;
@@ -135,7 +157,20 @@ function startOffline(handlers) {
       },
     },
   });
-  for (const a of AGENTS) sim.setBalance(a.id, START);
+  // Carry on from the last visit: moods, skills, friendships and simulated balances, kept in this browser only.
+  const saved = params.get('fresh') === '1' ? null : readSave();
+  if (saved && sim.load(saved.sim)) {
+    for (const a of AGENTS) {
+      const b = saved.balances?.[a.id];
+      if (Number.isFinite(b) && b >= 0 && b < 1e6) balances[a.id] = b;
+    }
+  }
+  let keep = true;
+  const save = () => {
+    if (keep) writeSave({ at: new Date().toISOString(), balances: Object.fromEntries(AGENTS.map((a) => [a.id, Math.round(balances[a.id] * 1e6) / 1e6])), sim: sim.save() });
+  };
+  addEventListener('pagehide', save);
+  for (const a of AGENTS) sim.setBalance(a.id, balances[a.id]);
 
   // The viewer's own wallet when they step into the square: simulated, like everything offline.
   const playerRail = {
@@ -154,11 +189,25 @@ function startOffline(handlers) {
   handlers.onBrain?.(brain);
   handlers.onSim?.(sim, { playerRail, startBalance: START });
   handlers.onHello(state(), sim.snapshot());
+  handlers.onTime?.({
+    resumed: Boolean(saved),
+    setSpeed(n) {
+      speed = n;
+      handlers.onState(state());
+    },
+    startOver() {
+      keep = false;
+      writeSave(null);
+      location.reload();
+    },
+  });
   let frame = 0;
   setInterval(() => {
-    sim.tick(0.1);
+    // Faster means more steps, never bigger ones, so people still walk around things.
+    for (let i = 0; i < speed; i++) sim.tick(0.1);
     for (const e of sim.drainEvents()) handlers.onEvent(e);
     if (++frame % 2 === 0) handlers.onSnap(sim.snapshot());
     if (frame % 20 === 0) handlers.onState(state());
+    if (frame % 100 === 0 && speed) save();
   }, 100);
 }

@@ -10,6 +10,7 @@ export const CLIPS = {
   pay: { m: 'think', f: 'think' },
   sit: { m: 'sitidle', f: 'sitidle' },
   'sit-high': { m: 'sitidle', f: 'sitidle' },
+  sleep: { m: 'sitidle', f: 'sitidle' },
   'sit-think': { m: 'sitloop', f: 'sitloop' },
   dance: { m: ['av-dance-shuffle', 'av-rap-dance', 'dance'], f: ['av-dance-shuffle', 'rumba', 'av-offabean-dance'] },
   groove: { m: 'av-listening-music', f: 'av-listening-music' },
@@ -31,3 +32,11 @@ export const CLIPS = {
 };
 /** Gaits: the simulation supplies their forward motion. */
 export const IN_PLACE = new Set(['walk', 'av-walk-feminine', 'jog']);
+
+/** How people stand around when they feel this way, instead of their usual idle. */
+export const MOOD_IDLE = { sad: 'defeated', tired: 'defeated', tense: 'angry' };
+
+/** How far, in radians, a mood bends the back and neck forward (or straightens it). */
+export const SLUMP = { sad: 0.16, tired: 0.2, bored: 0.1, embarrassed: 0.12, confident: -0.06, energized: -0.04 };
+/** Asleep sitting up: chin on chest. */
+export const ASLEEP = 0.42;

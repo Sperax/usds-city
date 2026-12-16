@@ -49,9 +49,10 @@ export class Mind {
    * @param {(id: string) => object} [opts.agentOf]  what is known about a person: {id, name, role, needs, act, …}
    * @param {(id: string) => *} [opts.whoOf]  identity of whoever holds the id now (a visitor slot is reused)
    * @param {() => number} [opts.hourOf]  the sim's hour
+   * @param {(id: string) => boolean} [opts.hasLife]  true for residents whose friendships the simulation keeps
    * @param {(id: string, said: string, reply: object) => void} [opts.onExchange]  after each answer
    */
-  constructor({ brain = null, nameOf = (id) => id, onSelect = null, agentOf = null, whoOf = null, hourOf = null, onExchange = null } = {}) {
+  constructor({ brain = null, nameOf = (id) => id, onSelect = null, agentOf = null, whoOf = null, hourOf = null, onExchange = null, hasLife = null } = {}) {
     this.brain = brain;
     this.nameOf = nameOf;
     this.onSelect = onSelect;
@@ -59,6 +60,7 @@ export class Mind {
     this.whoOf = whoOf;
     this.hourOf = hourOf;
     this.onExchange = onExchange;
+    this.hasLife = hasLife;
     const style = document.createElement('style');
     style.dataset.module = 'mind';
     style.textContent = CSS;
@@ -177,16 +179,18 @@ export class Mind {
     }
     this.renderChat();
     const thought = this.brain.thoughtOf(id);
-    const rels = this.brain.relationshipsOf(id).slice(0, 6);
+    // Residents' feelings for each other are the simulation's, shown above with their inner life.
+    const known = this.hasLife?.(id);
+    const rels = this.brain.relationshipsOf(id).filter((r) => !known || !this.hasLife(r.with)).slice(0, 6);
     const mems = this.brain.memoriesOf(id).slice(-6).reverse();
     const html = `
       <h4>Thinking</h4>
       ${thought ? `<div class="thought">“${esc(thought)}”</div>` : '<div class="empty">Nothing on their mind yet.</div>'}
-      <h4>People</h4>
+      ${known && !rels.length ? '' : `<h4>${known ? 'Visitors met' : 'People'}</h4>`}
       ${rels.length ? rels.map((r) => {
         const w = Math.min(50, Math.abs(r.affinity) / 2);
         return `<div class="rel"${r.with === 'you' ? '' : ` data-id="${esc(r.with)}"`} title="${feeling(r.affinity)} ${esc(this.nameOf(r.with))}"><b>${esc(this.nameOf(r.with))}</b><i><u class="${r.affinity < 0 ? 'neg' : ''}" style="${r.affinity < 0 ? `right:50%;left:auto;width:${w}%` : `width:${w}%`}"></u></i><span>${r.affinity > 0 ? '+' : ''}${r.affinity}</span></div>`;
-      }).join('') : '<div class="empty">Has not talked to anyone yet.</div>'}
+      }).join('') : known ? '' : '<div class="empty">Has not talked to anyone yet.</div>'}
       <h4>Tonight</h4>
       ${mems.length ? `<ul>${mems.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : '<div class="empty">The night is young.</div>'}`;
     if (html !== this.last) {

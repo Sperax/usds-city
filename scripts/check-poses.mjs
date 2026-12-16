@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { fitClip, skeletonOf } from '../src/clips.js';
-import { CLIPS, IN_PLACE } from '../src/clip-names.js';
+import { CLIPS, IN_PLACE, MOOD_IDLE } from '../src/clip-names.js';
 import { canonicalNodeMapFromObject } from '../src/vendor/three-ws/animation-retarget.js';
 import { AGENTS, THREE_WS } from '../shared/world.js';
 
@@ -39,7 +39,7 @@ function nodesOf(buf) {
   return root;
 }
 
-const names = [...new Set(Object.values(CLIPS).flatMap((e) => [e.m, e.f].flat()))];
+const names = [...new Set([...Object.values(CLIPS).flatMap((e) => [e.m, e.f].flat()), ...Object.values(MOOD_IDLE)])];
 const bodies = [...new Set(AGENTS.map((a) => a.avatar))];
 const clips = new Map();
 for (const n of names) clips.set(n, await (await get(`/animations/clips/${n}.json`)).json());

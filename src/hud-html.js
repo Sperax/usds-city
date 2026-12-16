@@ -32,7 +32,8 @@ const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 /** One receipt row's inner HTML. */
 export function receiptHtml(r, names = {}, pending = false, links = chainLinks(null)) {
   const buyer = names[r.buyer] || r.buyerName || r.buyer;
-  const who = `<b>${esc(buyer)}</b>${r.visitor ? '<small class="vis">visitor</small>' : ''} → <b>${esc(names[r.seller] || r.seller)}</b>`;
+  // One element per grid column: loose names and the arrow would each take a column of their own.
+  const who = `<span class="who"><b>${esc(buyer)}</b>${r.visitor ? '<small class="vis">visitor</small>' : ''} → <b>${esc(names[r.seller] || r.seller)}</b></span>`;
   let status;
   if (pending) status = '<span class="st pending">settling…</span>';
   else if (!r.ok) status = `<span class="st fail" title="${esc(r.error)}">failed</span>`;

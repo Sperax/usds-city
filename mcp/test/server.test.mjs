@@ -32,7 +32,7 @@ function client(env = {}) {
 }
 
 test('bundled simulation is in sync with ../shared', () => {
-	for (const f of ['world.js', 'sim.js', 'smalltalk.js', 'brain-client.js']) assert.equal(readFileSync(here(`../shared/${f}`), 'utf8'), readFileSync(here(`../../shared/${f}`), 'utf8'), `run npm run sync: mcp/shared/${f} drifted`);
+	for (const f of ['world.js', 'sim.js', 'life.js', 'smalltalk.js', 'brain-client.js']) assert.equal(readFileSync(here(`../shared/${f}`), 'utf8'), readFileSync(here(`../../shared/${f}`), 'utf8'), `run npm run sync: mcp/shared/${f} drifted`);
 });
 
 test('stdio MCP: handshake, tools, resources, prompts', async (t) => {
