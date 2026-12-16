@@ -26,20 +26,61 @@ export function slotAfter(startedAt, payIntervalS) {
 }
 
 /**
- * Every estimate of the slot is the true time or slightly later (the server
- * rounds its seconds up, and messages take time to arrive), so of two
- * estimates of the same slot the earlier is better. Keeping it also stops the
- * countdown from jumping back up when a state message arrives.
+ * The x402 rail stat: the governor's reason, with the wait for the next slot
+ * counted down between state messages. Times are milliseconds on one clock.
  */
-export function closerSlot(known, next) {
-  return known !== null && next > known && next - known < 1500 ? known : next;
-}
+export class RailClock {
+  constructor() {
+    this.governor = null;
+    this.slotAt = null;
+    this.interval = 0;
+    /** The clock was paused or changed speed, so the known slot time no longer holds. */
+    this.stale = false;
+  }
 
-/** What the x402 rail stat says at `now`: the governor's reason, with the slot wait counted down. */
-export function railText(governor, slotAt, now) {
-  if (governor && !SLOT_TEXT.test(governor)) return governor;
-  const left = slotAt === null ? 0 : Math.ceil((slotAt - now) / 1000);
-  return left > 0 ? `next payment slot in ${left}s` : 'open';
+  state({ governor, payIntervalS }, now) {
+    const interval = num(payIntervalS);
+    if (interval !== this.interval || this.stopped()) this.stale = true;
+    this.interval = interval;
+    this.governor = governor ? String(governor) : null;
+    if (!this.governor) this.slotAt = null;
+    const wait = SLOT_TEXT.exec(this.governor || '');
+    if (!wait) return;
+    const next = now + Number(wait[1]) * 1000;
+    // An estimate is the true time or slightly later (the seconds are rounded up, and
+    // messages take time to arrive), so of two estimates the earlier is better. Keeping
+    // it also stops the countdown from jumping back up when a state message arrives.
+    const keep = !this.stale && this.slotAt > now && next > this.slotAt && next - this.slotAt < 1500;
+    if (!keep) this.slotAt = next;
+    this.stale = false;
+  }
+
+  /** Residents' payments share one rail; visitors and the player pay on their own. */
+  event(e, now) {
+    if (e.visitor || e.player) return;
+    if (e.type === 'pay:start') {
+      this.slotAt = slotAfter(now, this.interval);
+      if (!this.stopped()) this.governor = SETTLING;
+    } else if (e.type === 'pay:ok' || e.type === 'pay:fail') {
+      // A settled receipt says how long it took, which gives the start to anyone who joined midway.
+      if (num(e.ms) > 0) {
+        const next = slotAfter(now - num(e.ms), this.interval);
+        this.slotAt = this.slotAt > now ? Math.min(this.slotAt, next) : next;
+      }
+      if (this.governor === SETTLING) this.governor = null;
+    }
+  }
+
+  /** The governor holds payments for a reason that time alone does not clear. */
+  stopped() {
+    return Boolean(this.governor) && this.governor !== SETTLING && !SLOT_TEXT.test(this.governor);
+  }
+
+  text(now) {
+    if (this.governor && !SLOT_TEXT.test(this.governor)) return this.governor;
+    const left = this.slotAt === null ? 0 : Math.ceil((this.slotAt - now) / 1000);
+    return left > 0 ? `next payment slot in ${left}s` : 'open';
+  }
 }
 
 // ── Keyboard ────────────────────────────────────────────────────
@@ -72,8 +113,7 @@ export class Hud {
     this.selected = null;
     this.baseAt = performance.now();
     this.names = {};
-    this.governor = null;
-    this.slotAt = null;
+    this.rail = new RailClock();
     this.onSelect = null;
     $('#feed-toggle')?.addEventListener('click', (e) => {
       const collapsed = document.body.classList.toggle('feed-collapsed');
@@ -99,10 +139,7 @@ export class Hud {
     const first = !this.state;
     this.state = state;
     this.baseAt = performance.now();
-    this.governor = state.governor ? String(state.governor) : null;
-    const wait = SLOT_TEXT.exec(this.governor || '');
-    if (wait) this.slotAt = closerSlot(this.slotAt, this.baseAt + Number(wait[1]) * 1000);
-    else if (!this.governor) this.slotAt = null;
+    this.rail.state(state, this.baseAt);
     for (const a of state.agents) this.names[a.id] = a.name;
     if (first) {
       this.renderRoster();
@@ -138,24 +175,9 @@ export class Hud {
   }
 
   renderRail() {
-    const text = railText(this.governor, this.slotAt, performance.now());
+    const text = this.rail.text(performance.now());
     const el = $('#stat-rail');
     if (el.textContent !== text) el.textContent = text;
-  }
-
-  /** Residents' payments share one rail; visitors and the player pay on their own. */
-  trackRail(e) {
-    if (e.visitor || e.player) return;
-    const waiting = !this.governor || SLOT_TEXT.test(this.governor);
-    if (e.type === 'pay:start') {
-      this.slotAt = slotAfter(performance.now(), this.state?.payIntervalS);
-      if (waiting) this.governor = SETTLING;
-    } else if (e.type === 'pay:ok' || e.type === 'pay:fail') {
-      // A settled receipt says how long it took, which gives the start to anyone who joined midway.
-      if (num(e.ms) > 0) this.slotAt = closerSlot(this.slotAt, slotAfter(performance.now() - num(e.ms), this.state?.payIntervalS));
-      if (this.governor === SETTLING) this.governor = null;
-    } else return;
-    this.renderRail();
   }
 
   renderRoster() {
@@ -255,7 +277,8 @@ export class Hud {
   }
 
   event(e) {
-    this.trackRail(e);
+    this.rail.event(e, performance.now());
+    this.renderRail();
     const feed = $('#feed-list');
     const key = `${e.buyer}:${e.seller}`;
     if (e.type === 'pay:start') {
