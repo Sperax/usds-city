@@ -202,7 +202,7 @@ WORLD_MODE=live FACILITATOR_URL=http://127.0.0.1:3402 FACILITATOR_ADDRESS=0x... 
 | `MAX_PRICE` | `0.10` | Largest single payment in USDs |
 | `MIN_FACILITATOR_ETH` | `0.0004` | Stop paying below this |
 | `KEYS_FILE` | `keys/agents.env` | Resident keys |
-| `STATE_DIR` | `state` | Receipts, yield ledger, `PAUSE` |
+| `STATE_DIR` | `state` | Receipts, yield ledger, the residents' saved lives (`world-*.json`), `PAUSE` |
 | `CORS_ORIGINS` | `*` | For `/api/*` |
 | `MAX_SPECTATORS` | `500` | Concurrent WebSocket spectators |
 | `PAUSED` | | `1` stops all payments (as does `state/PAUSE`) |
@@ -211,7 +211,9 @@ WORLD_MODE=live FACILITATOR_URL=http://127.0.0.1:3402 FACILITATOR_ADDRESS=0x... 
 | `SEED` | time-based | Simulation seed |
 | `BRAIN_URL` | hosted brain | `off` for scripted conversations only |
 
-Every value is validated at startup, and the server refuses to start on one it cannot parse rather than guessing. All of them are in [`.env.example`](.env.example): copy it to `.env` and start with `node --env-file=.env server/index.mjs`. `SIGTERM` stops new payments, waits for one that is settling, saves the yield ledger, then exits.
+Every value is validated at startup, and the server refuses to start on one it cannot parse rather than guessing. All of them are in [`.env.example`](.env.example): copy it to `.env` and start with `node --env-file=.env server/index.mjs`. `SIGTERM` stops new payments, waits for one that is settling, saves the world and the yield ledger, then exits.
+
+The world server carries on where it stopped. Moods, skills, friendships, goals and the clock are saved every minute and on shutdown, in `state/world-sim.json` or `state/world-live-<network>.json`. Simulated balances are kept there too; live balances always come from the chain. To start over, stop the server and delete that file.
 
 Browser URL parameters: `?server=https://host` (world server), `?offline=1`, `?quality=low|medium|high`, `?cam=x,y,z&look=x,y,z` (frame a shot).
 

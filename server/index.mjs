@@ -31,6 +31,7 @@ import { makeBuyers, mountSellers, payOverX402 } from './x402.mjs';
 import { loadConfig } from './config.mjs';
 import { dayKey, loadReceipts } from './receipts.mjs';
 import { openApiDocument } from './openapi.mjs';
+import { loadWorld, saveWorld, worldFile } from './world-state.mjs';
 
 // ── Config ──────────────────────────────────────────────────────
 
@@ -66,6 +67,7 @@ mkdirSync(STATE_DIR, { recursive: true });
 const RECEIPTS_FILE = join(STATE_DIR, 'receipts.ndjson');
 const YIELD_FILE = join(STATE_DIR, 'yield.json');
 const PAUSE_FILE = join(STATE_DIR, 'PAUSE');
+const WORLD_FILE = worldFile(STATE_DIR, { mode: MODE, networkId: NET.id });
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -282,10 +284,23 @@ const sim = new CitySim({
   },
 });
 if (MODE === 'live' && Number(process.env.VISITORS) > 0) log('VISITORS is ignored in live mode: visitors are simulation-only');
+// Carry on from the last run: moods, skills, friendships, goals and the clock.
+const world = loadWorld(WORLD_FILE, sim);
+if (world.problem) log(`could not read the saved world, starting afresh: ${world.problem}`);
+else if (world.resumed) log(`carrying on from the world saved at ${world.savedAt ?? 'an unknown time'}`);
 if (MODE !== 'live') {
   for (const a of AGENTS) {
-    money[a.id].balance = atom(String(SIM_START_BALANCE));
-    sim.setBalance(a.id, SIM_START_BALANCE);
+    money[a.id].balance = world.balances[a.id] ?? atom(String(SIM_START_BALANCE));
+    sim.setBalance(a.id, Number(fmt(money[a.id].balance)));
+  }
+}
+
+/** Live balances are left out: they are read from the chain. A full disk must not stop the square. */
+function keepWorld() {
+  try {
+    saveWorld(WORLD_FILE, sim, MODE === 'live' ? undefined : Object.fromEntries(AGENTS.map((a) => [a.id, money[a.id].balance])));
+  } catch (e) {
+    log('could not save the world:', e.message);
   }
 }
 
@@ -399,11 +414,12 @@ const ticker = setInterval(() => {
   for (const e of sim.drainEvents()) broadcast({ type: 'event', event: e });
   if (++frame % 2 === 0) broadcast({ type: 'snap', snap: sim.snapshot() });
   if (frame % 50 === 0) broadcast({ type: 'state', state: publicState() });
+  if (frame % 600 === 0) keepWorld();
 }, 100);
 
 /**
  * Stop taking payments, let one that is settling finish (it may already be on
- * chain), save the yield ledger, then close. A second signal exits at once.
+ * chain), save the world and the yield ledger, then close. A second signal exits at once.
  */
 async function shutdown(signal) {
   if (shuttingDown) process.exit(1);
@@ -414,6 +430,7 @@ async function shutdown(signal) {
   if (inFlight) log('gave up waiting for the payment in flight; check receipts against the chain');
   clearInterval(ticker);
   clearInterval(heartbeat);
+  keepWorld();
   try {
     if (MODE === 'live') saveYield();
   } catch (e) {

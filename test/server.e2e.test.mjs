@@ -2,11 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { CitySim } from '../shared/sim.js';
+import { saveWorld } from '../server/world-state.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = 18000 + Math.floor(Math.random() * 2000);
@@ -82,6 +84,33 @@ test('world server: state, spectators, limits and graceful shutdown', { timeout:
     assert.equal(await exited, 0, child.output());
     assert.match(child.output(), /SIGTERM: no new payments/);
   }
+});
+
+test('world server: a restart carries on with the same lives and balances', { timeout: 240_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usds-city-state-'));
+  const file = join(dir, 'world-sim.json');
+  const sim = new CitySim({ pay: async () => ({ tx: null }), canPay: () => ({ ok: true }), seed: 5 });
+  sim.simSeconds = 500_000;
+  sim.life.scores.set('mara|theo', 77);
+  saveWorld(file, sim, { mara: 7_250_000_000_000_000_000n });
+
+  const child = start({ STATE_DIR: dir, MAX_PAYMENTS_PER_DAY: '0' });
+  try {
+    await waitUp(child);
+    const state = await (await fetch(`${BASE}/api/state`)).json();
+    const mara = state.agents.find((a) => a.id === 'mara');
+    assert.equal(Number(mara.balance), 7.25);
+    assert.equal(Number(state.agents.find((a) => a.id === 'theo').balance), 5, 'no saved balance: the usual start');
+    assert.ok(mara.life.people.find((p) => p.id === 'theo').score >= 70);
+  } finally {
+    const exited = new Promise((r) => child.once('exit', (code) => r(code)));
+    child.kill('SIGTERM');
+    assert.equal(await exited, 0, child.output());
+  }
+  assert.match(child.output(), /carrying on from the world saved at 20/);
+  const after = JSON.parse(readFileSync(file, 'utf8'));
+  assert.ok(after.sim.simSeconds >= 500_000, 'the clock went on, and shutdown saved it');
+  assert.equal(after.balances.mara, '7250000000000000000');
 });
 
 test('world server: a bad limit refuses to start', { timeout: 60_000 }, async () => {

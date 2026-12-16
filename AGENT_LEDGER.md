@@ -50,7 +50,7 @@ USDs City is a three.js web app plus a Node world server. AI residents of a phot
 - Smart-contract checks → no contracts in this repo.
 - CLI checklist → no CLI beyond npm scripts.
 - i18n of the app and PWA offline → low value for a live-data 3D demo; `site.webmanifest` already exists.
-- Major upgrades of GitHub Actions (v4 → v7) → Actions is billing-locked on this account, so CI can't prove them. Pinned v4 SHAs instead.
+- Major upgrades of GitHub Actions (v4 → v7) → first declined because CI can't run while Actions is billing-locked; merged on 2026-12-16 at the owner's request (checkout 7.0.1, setup-node 7.2.0, pinned by SHA). Still unproven until CI runs.
 - Telemetry/analytics → not added: owner decision.
 - FUNDING.yml → not added: owner decision (GitHub Sponsors or not).
 

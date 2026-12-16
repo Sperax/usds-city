@@ -12,6 +12,7 @@ and both use [Semantic Versioning](https://semver.org/).
 - Moods show: tired and sad residents walk slower and slump, confident ones stand tall. When energy or food runs out they drop everything to nap on a bench or go and eat, even with customers waiting. Friends who never meet slowly drift apart.
 - Pause (Space), double and four-times speed for the offline simulation.
 - The offline simulation carries on where you left off: moods, skills, friendships and simulated balances are kept in this browser's `localStorage`. Start over clears them; `?fresh=1` ignores them.
+- World server: residents' lives carry over a restart (`server/world-state.mjs`). Moods, skills, friendships, goals, the clock and simulated balances are saved every minute and on shutdown, one file per mode and network. Live balances are never saved; they come from the chain.
 - `npm run check:poses`: measures every animation on every body with the real files from three.ws and fails on a broken pose.
 - `docs/FEATURES.md` (every life-simulation feature and its status) and `TODO.md`.
 - World server: each resident in `/api/state` has a `life` object, and snapshots carry their `mood`. MCP `simulate_city` reports each resident's mood, goal and friends.

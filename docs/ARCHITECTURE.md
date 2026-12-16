@@ -56,6 +56,7 @@ flowchart LR
 - `x402.mjs` mounts each resident's paid route with `@x402/hono` and gives each resident an `@x402/fetch` buyer signing with its own key. A live purchase is a real HTTP round trip to the server's own seller route.
 - `usds.mjs` prices routes in USDs via Permit2 and splits balance changes into flow and yield. A rebasing account's balance is `credits / creditsPerToken`: credits change only on transfers, and `creditsPerToken` only on rebases.
 - `receipts.mjs` appends every attempt to `state/receipts.ndjson`.
+- `world-state.mjs` keeps the residents' lives between restarts, one file per mode and network. Live balances are never saved: the chain is the only record of them.
 - On `SIGTERM`, the server stops taking payments, waits for one in flight, saves the yield ledger and exits.
 
 ## The client (`src/`)

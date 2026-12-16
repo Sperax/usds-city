@@ -39,7 +39,7 @@ The next concrete tasks, highest priority first. The full list of features is in
 - [ ] Regular visitors with names and memories
 
 ## World server
-- [ ] Save residents' lives on the world server (`CitySim.save()`), as the browser does
+- [x] Save residents' lives on the world server (`CitySim.save()`), as the browser does
 - [ ] Hosted world server in simulation mode
 - [ ] Prove testnet settlement end to end
 
