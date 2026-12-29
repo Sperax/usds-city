@@ -9,6 +9,13 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # @x402/hono supports hono 4 only. Remove once it accepts hono 5.
+      - dependency-name: "hono"
+        update-types: ["version-update:semver-major"]
+      # postprocessing (used by n8ao) supports three below 0.188. Remove once it accepts newer.
+      - dependency-name: "three"
+        versions: [">=0.188.0"]
     groups:
       npm-minor-patch:
         update-types:

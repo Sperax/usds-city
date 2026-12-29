@@ -22,7 +22,7 @@
   "scripts": {
     "start": "node server.mjs",
     "sync": "cp ../shared/world.js ../shared/sim.js ../shared/life.js ../shared/smalltalk.js ../shared/brain-client.js shared/",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "well-known": "node well-known.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
@@ -64,6 +64,6 @@
     "@nirholas/agent-api-kit": "^0.4.0"
   },
   "devDependencies": {
-    "wrangler": "^4.175.0"
+    "wrangler": "^4.177.0"
   }
 }
