@@ -36,7 +36,7 @@
     "server:sim": "WORLD_MODE=sim node server/index.mjs",
     "keys": "node scripts/gen-keys.mjs",
     "props": "node scripts/fetch-props.mjs",
-    "test": "node --test test/ && npm --prefix mcp test",
+    "test": "node --test test/*.test.mjs && npm --prefix mcp test",
     "lint": "eslint .",
     "icons": "node scripts/icons.mjs",
     "check:poses": "node scripts/check-poses.mjs",
